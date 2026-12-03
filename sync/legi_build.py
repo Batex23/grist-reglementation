@@ -266,6 +266,8 @@ def build(root_dir, cibles, date):
             text_node["Abroge"] = abroge
         if legitext == "LEGITEXT000006070633":
             text_node["Titre"] = TITRES_CODES[legitext]
+        if info.get("satellite"):  # regroupés dans le widget sous « Textes satellites »
+            text_node["Chemin"] = "Textes satellites"
         corps = visite(sections_et_articles(struct), legitext, 1, [text_node["Titre"] if not est_code else TITRES_CODES.get(legitext, text_node["Titre"])])
         corps = elague_futurs(corps)
         nodes.append(text_node)

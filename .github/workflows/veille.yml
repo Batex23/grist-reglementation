@@ -24,7 +24,7 @@ concurrency:
 jobs:
   publier:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 150
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
@@ -75,6 +75,14 @@ jobs:
 
       - name: Ajouter la doctrine et les guides (dossier documents/)
         run: python -I sync/documents.py fusionner data/reglementation.json --images widget/documents
+
+      - name: Lire les circulaires et instructions (base CIRCULAIRES de la DILA, reprise d'un jour à l'autre)
+        run: python -I sync/circulaires.py maj --minutes 25
+        continue-on-error: true
+        timeout-minutes: 40
+
+      - name: Ajouter les circulaires « sécurité incendie »
+        run: python -I sync/circulaires.py fusionner data/reglementation.json
 
       - name: Calculer les vecteurs sémantiques des articles modifiés
         working-directory: sync

@@ -505,6 +505,25 @@
       st.tileOf.set(cchErp.id, t);
       erp.push({ groupe: 'Code de la construction', tuiles: [t] });
     }
+    /* textes satellites (arrêtés et décrets annexes, Légifrance) : une tuile par texte, regroupées en fin de réglementation */
+    const satellites = (dom) => {
+      const txts = st.nodes.filter((n) => n.type === 'Texte' && n.dom === dom && n.chemin === 'Textes satellites');
+      txts.sort((a, b) => (a.titre.match(/\b(1[89]\d\d|20\d\d)\b/) || [0])[0] - (b.titre.match(/\b(1[89]\d\d|20\d\d)\b/) || [0])[0]);
+      const tuiles = txts.map((txt) => {
+        const arts = descendants(txt).filter((x) => x.type === 'Article');
+        const m = txt.titre.match(/^(Arrêté|Décret)[^,]*? du (\d+)(?:er)? (\S+) (\d{4})/);
+        const code = m ? `${m[1] === 'Décret' ? 'Décret' : 'Arrêté'} ${m[4]}` : '§';
+        let label = txt.titre.replace(/^(Arrêté|Décret)[^,]*? du \d+(?:er)? \S+ \d{4}\s*/, '')
+          .replace(/^(relatif|relative|relatifs)\s+(à la |à l'|au |aux |à )/i, '').replace(/^(portant |fixant |précisant |pris en application )/i, '');
+        label = label.charAt(0).toUpperCase() + label.slice(1);
+        if (label.length > 110) label = label.slice(0, 105).replace(/\s+\S*$/, '') + ' …';
+        const t = { code, label, node: txt.id, ...stat(arts), ss: null, range: [m ? `${m[2]} ${m[3]} ${m[4]}` : '', `${arts.length} article${arts.length > 1 ? 's' : ''}`].filter(Boolean).join(' · '), doc: true };
+        st.tileOf.set(txt.id, t);
+        return t;
+      });
+      return tuiles.length ? [{ groupe: 'Textes satellites', tuiles }] : [];
+    };
+    erp.push(...satellites('ERP'));
     st.plans.ERP = erp;
     // Doctrine & guides : une tuile par document, groupées par catégorie
     const docs = st.nodes.filter((n) => n.type === 'Texte' && n.dom === 'DOC');
@@ -545,7 +564,7 @@
     for (const dom of ORDRE_DOM) {
       if (dom === 'ERP' || dom === 'DOC') continue;
       const groupes = [];
-      for (const txt of st.nodes.filter((n) => n.type === 'Texte' && n.dom === dom)) {
+      for (const txt of st.nodes.filter((n) => n.type === 'Texte' && n.dom === dom && n.chemin !== 'Textes satellites')) {
         let top = txt;
         while (secsOf(top).length === 1) top = secsOf(top)[0];
         const court = txt.titre.replace(/ portant .*| relatif .*| pris pour .*/i, '').replace(/^Code de la construction et de l'habitation — .*/, 'Code de la construction et de l\'habitation');
@@ -562,7 +581,7 @@
         if (seuls.length) groupes.push({ groupe: court, tuiles: seuls });
       }
       groupes.forEach((g) => distinct(g.tuiles));
-      st.plans[dom] = groupes;
+      st.plans[dom] = groupes.concat(satellites(dom));
     }
   }
 
@@ -593,7 +612,7 @@
     $('#read').innerHTML = `<div class="board">
       <div class="boardhead"><h1>${esc(DOMAINES[dom].label)}</h1>
       ${dom === 'DOC' ? '' : `<a class="sslink" href="${esc(ssPortal(dom))}" target="_blank" rel="noopener">Portail ${esc(DOMAINES[dom].court)} sur SiteSecurite ↗</a>`}</div>
-      <p class="hint">${dom === 'DOC' ? 'Guides et doctrines découpés en fiches : cliquez un document pour lire ses fiches à la suite, avec les pages du PDF. Les articles cités dans les fiches s’ouvrent au survol, et chaque article du règlement indique les fiches qui le commentent.' : `Cliquez un ${dom === 'ERP' ? 'code' : 'chapitre'} pour lire tous ses articles à la suite. Raccourci : tapez ${dom === 'ERP' ? '« CO », « L » ou « CO 15 »' : 'un numéro d’article'} dans la recherche puis Entrée.`}</p>
+      <p class="hint">${dom === 'DOC' ? 'Guides, doctrines et circulaires découpés en fiches : cliquez un document pour lire ses fiches à la suite. Les circulaires « sécurité incendie » sont reprises chaque jour de la base publique des circulaires (Légifrance). Les articles cités dans les fiches s’ouvrent au survol, et chaque article du règlement indique les fiches qui le commentent.' : `Cliquez un ${dom === 'ERP' ? 'code' : 'chapitre'} pour lire tous ses articles à la suite. Raccourci : tapez ${dom === 'ERP' ? '« CO », « L » ou « CO 15 »' : 'un numéro d’article'} dans la recherche puis Entrée.`}</p>
       ${plan.map((g) => `<section class="bgroup"><h2>${esc(g.groupe)}</h2><div class="tiles${dom === 'DOC' ? ' docs' : ''}">${g.tuiles.map((t) => tileHTML(t, dom)).join('')}</div></section>`).join('')}
       ${dom === 'DOC' ? '<p class="hint addoc">Pour ajouter un guide ou une doctrine : déposez le PDF dans le dossier <b>documents</b> du dépôt GitHub (et, si vous le souhaitez, une ligne dans <b>documents/catalogue.json</b> pour son code, sa catégorie et sa date). Il apparaîtra ici après la publication, découpé en fiches.</p>' : ''}
     </div>`;
@@ -1801,7 +1820,7 @@
           <button data-focus="${it.id}" data-tab="cmt">💬 ${nc ? nc + ' commentaire' + (nc > 1 ? 's' : '') : 'Commenter'}${nc ? `<span class="stack">${[...new Map((st.cmtBy.get(it.row) || []).map((c) => [authorName(c), c])).values()].slice(0, 4).map((c) => avatar(agentOf(c), c.auteur, 20)).join('')}</span>` : ''}</button>
           <button data-pin="${it.id}">📌 Épingler</button>
           <button data-copy="${it.id}">Copier la référence</button>
-          ${it.lien ? `<a class="ss" href="${esc(it.lien)}" target="_blank" rel="noopener">PDF ${esc(pagesLabel(it))} ↗</a>` : ''}
+          ${it.lien ? `<a class="ss" href="${esc(it.lien)}" target="_blank" rel="noopener">${/^https?:/.test(it.lien) ? 'Légifrance' : 'PDF ' + esc(pagesLabel(it))} ↗</a>` : ''}
         </div>
       </div></article>`;
   }

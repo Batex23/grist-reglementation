@@ -463,16 +463,21 @@ def placer_images(pdf, info, pages, debuts, noeuds, sl):
         n["Texte_HTML"] = (n.get("Texte_HTML") or "") + f'<div class="fig">{bloc}</div>'
 
 
-def fiches(nom, info, ordre0):
-    pdf = os.path.join(DOSSIER, nom)
-    brut, ocr = lire(pdf, info)
+def fiches(nom, info, ordre0, brut=None, sid=None, lien=None, empreinte=None):
+    """Fiches d'un PDF du dossier documents/. Avec brut (texte des pages déjà lu), sid et lien : document externe
+    (ex. circulaire Légifrance) — pas de PDF publié, donc ni pages en image, ni ancres #page."""
+    externe = brut is not None
+    pdf = None if externe else os.path.join(DOSSIER, nom)
+    ocr = 0
+    if not externe:
+        brut, ocr = lire(pdf, info)
     pages = nettoie(brut)
     code = info.get("code") or re.sub(r"[^A-Z0-9]", "", slug(nom).upper())[:5]
-    sid = f"DOC:{slug(nom)}"
+    sid = sid or f"DOC:{slug(nom)}"
     titre = info.get("titre") or next((l.strip() for p in pages for l in p if len(l.strip()) > 10), nom)
-    edition = info.get("edition") or meta_pdf(pdf)
-    lien = f"documents/{nom}"
-    empreinte = hashlib.sha1(open(pdf, "rb").read()).hexdigest()[:12]
+    edition = info.get("edition") or (meta_pdf(pdf) if pdf else "")
+    lien = lien or f"documents/{nom}"
+    empreinte = empreinte or hashlib.sha1(open(pdf, "rb").read()).hexdigest()[:12]
     racine = {
         "Identifiant": sid, "Parent": "", "Type": "Texte", "Domaine": DOM, "Numero": code, "Titre": titre,
         "Chemin": info.get("categorie") or "Autres documents", "Niveau": 0, "Texte_officiel": sid,
@@ -528,10 +533,16 @@ def fiches(nom, info, ordre0):
         if t.get("apercu"):  # tableaux mal lus (OCR) : image des pages à la suite du texte
             noeuds[-1]["Texte_HTML"] += '<div class="fig">' + "".join(
                 f'<img src="documents/{slug(nom)}/p{k:03d}.jpg" alt="Page {k} du document">' for k in range(p1, p2 + 1)) + "</div>"
-    if debuts:
+    if externe:
+        for n in noeuds:
+            n.pop("Pages", None)
+            if n.get("Lien_Legifrance", "").startswith(lien + "#page="):
+                n["Lien_Legifrance"] = lien
+    elif debuts:
         placer_images(pdf, info, pages, debuts, noeuds, slug(nom))
     nimg = sum(n.get("Texte_HTML", "").count("<img") for n in noeuds)
-    print(f"{nom} : {len(pages)} pages{f' (dont {ocr} lues par OCR)' if ocr else ''}, {sum(1 for n in noeuds if n['Type'] == 'Article')} fiches, {nimg} images", file=sys.stderr)
+    if not externe:
+        print(f"{nom} : {len(pages)} pages{f' (dont {ocr} lues par OCR)' if ocr else ''}, {sum(1 for n in noeuds if n['Type'] == 'Article')} fiches, {nimg} images", file=sys.stderr)
     return noeuds, ordre
 
 

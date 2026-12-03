@@ -270,6 +270,14 @@
       }
     }
     for (const [ident, r] of exist) {
+      // document (guide, circulaire) retiré : circulaire abrogée ou document supprimé du dossier
+      if (r.Type === 'Texte' && r.Domaine === 'DOC' && !nouveauxIds.has(ident) && r.Etat !== 'ABROGE' && !maj.has(r.id) && !initial) {
+        maj.set(r.id, { Etat: 'ABROGE', Fin_de_vigueur: ts(day), Mis_a_jour: ts(day) });
+        const circ = /^DOC:circ-/.test(ident);
+        note({ Domaine: 'DOC', Nature: circ ? 'Circulaire abrogée' : 'Document retiré', Titre: `${circ ? 'Circulaire abrogée' : 'Document retiré'} : ${r.Titre}`,
+          Article: r.id, Lien: r.Lien_Legifrance, Cle: `docretire:${ident}` });
+        continue;
+      }
       if (nouveauxIds.has(ident) || r.Type !== 'Article' || r.Etat === 'ABROGE' || maj.has(r.id)) continue;
       maj.set(r.id, { Etat: 'ABROGE', Fin_de_vigueur: ts(day), Mis_a_jour: ts(day) });
       if (r.Domaine === 'DOC') continue; // fiche retirée d'un document : pas d'alerte
@@ -292,6 +300,9 @@
         }
       });
       for (const n of docsNouveaux) {
+        // circulaires retrouvées dans les archives (dépôt ancien) : intégrées sans alerte
+        let dep = ''; try { dep = (JSON.parse(n.Historique || '{}') || {}).depot || ''; } catch (e) { /* ignore */ }
+        if (dep && (new Date(day) - new Date(dep)) / 864e5 > 90) continue;
         const nb = nouveaux.filter((x) => x.Texte_officiel === n.Identifiant && x.Type === 'Article').length;
         note({ Domaine: 'DOC', Nature: 'Nouveau document', Titre: `Nouveau document : ${n.Titre}`, Article: rows.get(n.Identifiant) || null,
           Source: [n.Nota, `${nb} fiche${nb > 1 ? 's' : ''}`].filter(Boolean).join(' — '), Lien: n.Lien_Legifrance,

@@ -39,9 +39,46 @@ CIBLES_TITRE = [
     ("ERP", re.compile(r"^Arrêté du 2 mai 2005 relatif aux missions, à l'emploi et à la qualification du personnel permanent des services de sécurité incendie", re.I), {}),
     ("ERP", re.compile(r"^Arrêté du 18 juillet 2006 portant approbation des règles de sécurité contre les risques d'incendie et de panique dans les établissements pénitentiaires", re.I), {}),
     ("ERP", re.compile(r"^Arrêté du 24 juin 2025 portant approbation des règles de sécurité contre les risques d'incendie et de panique dans les centres de rétention", re.I), {}),
+    # ---- textes satellites (liste SiteSecurite, textes en vigueur sur Légifrance touchant à l'incendie) ----
+    ("ERP", re.compile(r"^Arrêté du 4 novembre 1975 portant réglementation de l'utilisation de certains matériaux et produits dans les établissements recevant du public", re.I), {"satellite": True}),
+    ("ERP", re.compile(r"^Arrêté du 6 août 1996 relatif à la protection contre les risques d'incendie et de panique dans les établissements publics de santé", re.I), {"satellite": True}),
+    ("ERP", re.compile(r"^Arrêté du 11 décembre 2007 +relatif aux conditions d'agrément pour les vérifications réglementaires", re.I), {"satellite": True}),
+    ("ERP", re.compile(r"^Arrêté du 5 septembre 2016 relatif à la participation des services de la police et de la gendarmerie nationales aux commissions de sécurité", re.I), {"satellite": True}),
+    ("ERP", re.compile(r"^Décret n° 2021-746 du 9 juin 2021 ", re.I), {"satellite": True}),
+    ("ERP", re.compile(r"^Arrêté du 25 juillet 2022 fixant les règles de sécurité et les dispositions techniques applicables aux structures provisoires et démontables", re.I), {"satellite": True}),
+    ("ERP", re.compile(r"^Décret n° 2010-580 du 31 mai 2010 relatif à l'acquisition, la détention et l'utilisation des artifices", re.I), {"satellite": True}),
+    ("ERP", re.compile(r"^Arrêté du 31 mai 2010 pris en application des articles 3, 4 et 6 du décret n° 2010-580", re.I), {"satellite": True}),
+    ("HAB", re.compile(r"^Arrêté du 14 juin 1969 fixant les règles relatives à l'établissement de vide-ordures", re.I), {"satellite": True}),
+    ("HAB", re.compile(r"^Arrêté du 22 octobre 1969 relatif aux conduits de fumée desservant des logements", re.I), {"satellite": True}),
+    ("HAB", re.compile(r"^Arrêté du 30 janvier 1978 fixant les règles de construction spéciales à l'habitat de loisirs", re.I), {"satellite": True}),
+    ("HAB", re.compile(r"^Arrêté du 23 février 2018 relatif aux règles techniques et de sécurité applicables aux installations de gaz combustible des bâtiments d'habitation", re.I), {"satellite": True}),
+    ("HAB", re.compile(r"^Arrêté du 5 février 2013 relatif à l'application des articles R\. 129-12 à R\. 129-15", re.I), {"satellite": True}),
+    ("CDT", re.compile(r"^Arrêté du 4 novembre 1993 relatif à la signalisation de sécurité et de santé au travail", re.I), {"satellite": True}),
+    ("CDT", re.compile(r"^Arrêté du 31 mai 1994 relatif au classement minimal des matériaux de revêtement des escaliers", re.I), {"satellite": True}),
+    ("CDT", re.compile(r"^Arrêté du 26 février 2003 relatif aux circuits et installations de sécurité", re.I), {"satellite": True}),
+    ("CDT", re.compile(r"^Arrêté du 8 juillet 2003 relatif à la protection des travailleurs susceptibles d'être exposés à une atmosphère explosive", re.I), {"satellite": True}),
+    ("CDT", re.compile(r"^Arrêté du 28 juillet 2003 relatif aux conditions d'installation des matériels électriques dans les emplacements où des atmosphères explosives", re.I), {"satellite": True}),
+    ("CDT", re.compile(r"^Arrêté du 14 décembre 2011 relatif aux installations d'éclairage de sécurité", re.I), {"satellite": True}),
+    ("CCH", re.compile(r"^Arrêté du 5 février 1959 portant agrément des laboratoires d'essais sur le comportement au feu", re.I), {"satellite": True}),
+    ("CCH", re.compile(r"^Arrêté du 21 mars 1968 fixant les règles techniques et de sécurité applicables au stockage et à l'utilisation de produits pétroliers", re.I), {"satellite": True}),
+    ("CCH", re.compile(r"^Arrêté du 10 septembre 1970 relatif à la classification des façades vitrées", re.I), {"satellite": True}),
+    ("CCH", re.compile(r"^Arrêté du 23 juin 1978 relatif aux installations fixes destinées au chauffage", re.I), {"satellite": True}),
+    ("CCH", re.compile(r"^Arrêté du 30 juillet 1979 relatif aux règles techniques et de sécurité applicables aux stockages fixes d'hydrocarbures liquéfiés", re.I), {"satellite": True}),
+    ("CCH", re.compile(r"^Arrêté du 21 juillet 1994 portant application de certaines dispositions relatives aux systèmes de sécurité incendie", re.I), {"satellite": True}),
+    ("CCH", re.compile(r"^Arrêté du 21 juillet 1994 portant classification et attestation de conformité du comportement au feu des conducteurs et câbles", re.I), {"satellite": True}),
+    ("CCH", re.compile(r"^Arrêté du 14 février 2003 relatif à la performance des toitures", re.I), {"satellite": True}),
+    ("CCH", re.compile(r"^Arrêté du 1er juillet 2004 fixant les règles techniques et de sécurité applicables au stockage de produits pétroliers", re.I), {"satellite": True}),
+    ("CCH", re.compile(r"^Décret n° 2017-26 du 12 janvier 2017 relatif aux infrastructures de recharge pour véhicules électriques", re.I), {"satellite": True}),
+    ("CCH", re.compile(r"^Décret n° 2023-641 du 20 juillet 2023 relatif à l'entretien des foyers et appareils de chauffage", re.I), {"satellite": True}),
+    ("CCH", re.compile(r"^Arrêté du 20 juillet 2023 précisant les spécifications techniques et les modalités pour l'entretien et le ramonage", re.I), {"satellite": True}),
 ]
 # Mots dont un texte doit contenir au moins un pour être lu (accélère le parcours de l'archive)
-INDICES = (b"incendie", b"5 ao", b"au feu", b"effet \xc3\xa9quivalent", b"95-260", b"flottant", b"usage professionnel")
+INDICES = (b"incendie", b"5 ao", b"au feu", b"effet \xc3\xa9quivalent", b"95-260", b"flottant", b"usage professionnel",
+           # textes satellites
+           b"vide-ordures", b"conduits de fum", b"habitat de loisirs", b"gaz combustible", b"R. 129-12", b"signalisation de s",
+           b"escaliers des lieux", b"circuits et installations", b"explosive", b"clairage de s", b"produits p\xc3\xa9troliers",
+           b"fa\xc3\xa7ades vitr", b"au chauffage", b"hydrocarbures liqu", b"toitures", b"recharge pour v", b"ramonage",
+           b"certains mat\xc3\xa9riaux", b"rifications r\xc3\xa9glementaires", b"2021-746", b"structures provisoires", b"2010-580")
 # Titres signalés dans le journal pour l'audit (textes voisins à examiner)
 DECOUVERTE = re.compile(r"instruction technique|effet équivalent|défense extérieure contre l'incendie|établissements flottants|réaction au feu|résistance au feu|usage professionnel|désenfumage|complétant et modifiant le règlement de sécurité", re.I)
 CODES = {
@@ -56,7 +93,7 @@ def cible(titre, abroge=False):
     """(domaine, options) si le titre correspond à un texte recherché, sinon None."""
     for dom, rx, opts in CIBLES_TITRE:
         if rx.search(titre) and abroge == bool(opts.get("abroge")):
-            if dom == "CDT" and "incendie" not in titre.lower():
+            if dom == "CDT" and not opts.get("satellite") and "incendie" not in titre.lower():
                 continue
             return dom, opts
     return None
