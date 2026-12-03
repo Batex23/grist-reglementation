@@ -12,9 +12,12 @@
     CDT: { label: 'Code du travail', court: 'Travail' },
     CCH: { label: 'Code de la construction, produits (réaction et résistance au feu), solutions d\'effet équivalent, DECI, urbanisme', court: 'CCH & textes communs' },
     DOC: { label: 'Doctrine & guides', court: 'Doctrine & guides' },
+    CIRC: { label: 'Circulaires et instructions', court: 'Circulaires' },
   };
-  const ORDRE_DOM = ['ERP', 'IGH', 'HAB', 'CDT', 'CCH', 'DOC'];
-  const SITESECURITE = { ERP: 'portail-erp.php', IGH: 'portail-igh.php', HAB: 'portail-hab.php', CDT: 'portail-bup.php', CCH: '' };
+  const ORDRE_DOM = ['ERP', 'IGH', 'HAB', 'CDT', 'CCH', 'DOC', 'CIRC'];
+  const SITESECURITE = { ERP: 'portail-erp.php', IGH: 'portail-igh.php', HAB: 'portail-hab.php', CDT: 'portail-bup.php', CCH: '', CIRC: '' };
+  /* documents découpés en fiches (doctrine, circulaires) : numérotation, pages et citations particulières */
+  const estDoc = (d) => d === 'DOC' || d === 'CIRC';
 
   // ------------------------------------------------------------------ état
   const st = {
@@ -48,7 +51,7 @@
   function dispNum(n) {
     if (!n) return '';
     const num = n.num || '';
-    if (n.dom === 'DOC') {
+    if (estDoc(n.dom)) {
       if (n.type === 'Texte') return num;
       const d = st.byId.get(n.legitext);
       return `${d ? d.num + ' ' : ''}§${num.replace(/^p\. /, 'p.')}`;
@@ -217,7 +220,7 @@
       st.byId.set(n.id, n); st.byRow.set(n.row, n); st.pos.set(n.id, i);
       if (!st.kids.has(n.parent)) st.kids.set(n.parent, []);
       st.kids.get(n.parent).push(n);
-      if (n.type === 'Article' && n.num && n.dom !== 'DOC') {
+      if (n.type === 'Article' && n.num && !estDoc(n.dom)) {
         const k = S.normNum(n.num);
         st.refLocal.set(n.legitext + '|' + k, n);
         if (!st.refGlobal.has(k)) st.refGlobal.set(k, []);
@@ -245,13 +248,13 @@
   function buildCitations() {
     st.citedBy = new Map();
     for (const n of st.nodes) {
-      if (n.dom !== 'DOC' || n.type !== 'Article' || !n.texte) continue;
+      if (!estDoc(n.dom) || n.type !== 'Article' || !n.texte) continue;
       const vus = new Set();
       REF_RX.lastIndex = 0;
       let m;
       while ((m = REF_RX.exec(n.texte))) {
         const t = resolveRef(m, n);
-        if (!t || t.dom === 'DOC' || vus.has(t.id)) continue;
+        if (!t || estDoc(t.dom) || vus.has(t.id)) continue;
         vus.add(t.id);
         if (!st.citedBy.has(t.id)) st.citedBy.set(t.id, []);
         st.citedBy.get(t.id).push(n);
@@ -537,6 +540,27 @@
         return t;
       }),
     }));
+    /* Circulaires et instructions : une tuile par circulaire, groupées par thème, la plus récente d'abord.
+       Le thème vient du champ Chemin calculé à la moisson (sync/circulaires.py). */
+    const circs = st.nodes.filter((n) => n.type === 'Texte' && n.dom === 'CIRC');
+    const themes = [...new Set(circs.map((d) => d.chemin || 'Autres textes'))]
+      .sort((a, b) => (a === 'Autres textes') - (b === 'Autres textes') || a.localeCompare(b, 'fr'));
+    st.plans.CIRC = themes.map((c) => ({
+      groupe: c,
+      tuiles: circs.filter((d) => (d.chemin || 'Autres textes') === c)
+        .sort((a, b) => (b.depuis || '').localeCompare(a.depuis || ''))
+        .map((d) => {
+          const arts = descendants(d).filter((x) => x.type === 'Article');
+          const fiches = arts.filter((x) => x.num !== 'Fiche').length;
+          let label = d.titre.replace(/\s*\(texte non paru au Journal officiel\)\s*/i, '');
+          if (label.length > 160) label = label.slice(0, 155).replace(/\s+\S*$/, '') + ' …';
+          const t = { code: d.num || 'Circ.', label, node: d.id, arts: arts.length, de: 0, a: 0, fut: 0, ss: null,
+            range: [fmtDate(d.depuis), fiches ? `${fiches} fiche${fiches > 1 ? 's' : ''}` : 'texte à venir'].filter(Boolean).join(' · '),
+            doc: true, abroge: d.etat === 'ABROGE' };
+          st.tileOf.set(d.id, t);
+          return t;
+        }),
+    }));
     // autres réglementations : chapitres du texte, en sautant les niveaux à un seul enfant
     const secsOf = (x) => (st.kids.get(x.id) || []).filter((k) => k.type === 'Section');
     const deep = (x) => { for (;;) { const k = st.kids.get(x.id) || []; const sc = k.filter((y) => y.type === 'Section'); if (sc.length === 1 && !k.some((y) => y.type === 'Article')) x = sc[0]; else return x; } };
@@ -562,7 +586,7 @@
       return tuiles;
     };
     for (const dom of ORDRE_DOM) {
-      if (dom === 'ERP' || dom === 'DOC') continue;
+      if (dom === 'ERP' || estDoc(dom)) continue;
       const groupes = [];
       for (const txt of st.nodes.filter((n) => n.type === 'Texte' && n.dom === dom && n.chemin !== 'Textes satellites')) {
         let top = txt;
@@ -602,6 +626,10 @@
     for (const a of ancestors(n).reverse()) if (st.tileOf.has(a.id)) return st.tileOf.get(a.id);
     return null;
   }
+  const HINT_BOARD = {
+    DOC: 'Guides et doctrines découpés en fiches : cliquez un document pour lire ses fiches à la suite. Les articles cités dans les fiches s’ouvrent au survol, et chaque article du règlement indique les fiches qui le commentent.',
+    CIRC: 'Toutes les circulaires et instructions « sécurité incendie » encore en vigueur publiées par l’État, reprises de la base publique des circulaires (DILA / Légifrance) avec leur texte intégral : la recherche globale les fouille au même titre que les règlements. Elles sont classées par thème, la plus récente en tête de chaque thème.',
+  };
   const rangeTxt = (t) => t.range || (t.de ? `${t.prefix || (/^[A-Z]+$/.test(t.code) && t.code !== 'CCH' ? t.code : 'Art.')} ${t.de}${t.a !== t.de ? ' à ' + t.a : ''}` : '');
 
   // ------------------------------------------------------------------ tableau des codes
@@ -611,16 +639,16 @@
     $('#read').className = 'pane readpane dom-' + dom;
     $('#read').innerHTML = `<div class="board">
       <div class="boardhead"><h1>${esc(DOMAINES[dom].label)}</h1>
-      ${dom === 'DOC' ? '' : `<a class="sslink" href="${esc(ssPortal(dom))}" target="_blank" rel="noopener">Portail ${esc(DOMAINES[dom].court)} sur SiteSecurite ↗</a>`}</div>
-      <p class="hint">${dom === 'DOC' ? 'Guides, doctrines et circulaires découpés en fiches : cliquez un document pour lire ses fiches à la suite. Les circulaires « sécurité incendie » sont reprises chaque jour de la base publique des circulaires (Légifrance). Les articles cités dans les fiches s’ouvrent au survol, et chaque article du règlement indique les fiches qui le commentent.' : `Cliquez un ${dom === 'ERP' ? 'code' : 'chapitre'} pour lire tous ses articles à la suite. Raccourci : tapez ${dom === 'ERP' ? '« CO », « L » ou « CO 15 »' : 'un numéro d’article'} dans la recherche puis Entrée.`}</p>
-      ${plan.map((g) => `<section class="bgroup"><h2>${esc(g.groupe)}</h2><div class="tiles${dom === 'DOC' ? ' docs' : ''}">${g.tuiles.map((t) => tileHTML(t, dom)).join('')}</div></section>`).join('')}
+      ${estDoc(dom) ? '' : `<a class="sslink" href="${esc(ssPortal(dom))}" target="_blank" rel="noopener">Portail ${esc(DOMAINES[dom].court)} sur SiteSecurite ↗</a>`}</div>
+      <p class="hint">${HINT_BOARD[dom] || `Cliquez un ${dom === 'ERP' ? 'code' : 'chapitre'} pour lire tous ses articles à la suite. Raccourci : tapez ${dom === 'ERP' ? '« CO », « L » ou « CO 15 »' : 'un numéro d’article'} dans la recherche puis Entrée.`}</p>
+      ${plan.map((g) => `<section class="bgroup"><h2>${esc(g.groupe)}<small>${g.tuiles.length}</small></h2><div class="tiles${estDoc(dom) ? ' docs' : ''}">${g.tuiles.map((t) => tileHTML(t, dom)).join('')}</div></section>`).join('')}
       ${dom === 'DOC' ? '<p class="hint addoc">Pour ajouter un guide ou une doctrine : déposez le PDF dans le dossier <b>documents</b> du dépôt GitHub (et, si vous le souhaitez, une ligne dans <b>documents/catalogue.json</b> pour son code, sa catégorie et sa date). Il apparaîtra ici après la publication, découpé en fiches.</p>' : ''}
     </div>`;
     $('#read').scrollTop = 0;
   }
   function tileHTML(t, dom) {
     const open = t.node ? `data-open="${t.node}"` : (t.ss ? `data-href="${esc(t.ss)}"` : 'disabled');
-    return `<button class="tile dom-${dom}" ${open} title="${esc(t.label)}">
+    return `<button class="tile dom-${dom}${t.abroge ? ' abroge' : ''}" ${open} title="${esc(t.label)}">
       <span class="tcode${t.code.length > 3 ? ' long' : ''}">${esc(t.code)}</span>
       <span class="tlabel">${esc(t.label)}</span>
       <span class="tmeta">${t.node ? `${esc(rangeTxt(t))}${t.fut ? ` · <b class="tfut">${t.fut} à venir</b>` : ''}` : 'Sur SiteSecurite ↗'}</span></button>`;
@@ -628,7 +656,7 @@
 
   /* Barre des codes, toujours visible pendant la lecture */
   function railHTML(dom, current) {
-    const plan = st.plans[dom] || []; if (!plan.length) return '';
+    const plan = st.plans[dom] || []; if (!plan.length || dom === 'CIRC') return '';
     return `<nav class="rail" aria-label="Accès rapide aux chapitres"><button class="rhome" data-board="${dom}" title="Tous les ${dom === 'ERP' ? 'codes' : 'chapitres'}">▦</button>${plan.map((g) =>
       `<span class="rg" title="${esc(g.groupe)}"></span>` + g.tuiles.filter((t) => t.node).map((t) => `<button class="rp${current && current.node === t.node ? ' on' : ''}" data-open="${t.node}" title="${esc(t.code + ' — ' + t.label)}">${esc(t.code)}</button>`).join('')).join('')}</nav>`;
   }
@@ -637,7 +665,7 @@
   function chapHeadHTML(n, t) {
     const secs = (st.kids.get(n.id) || []).filter((x) => x.type === 'Section');
     const arts = [n, ...descendants(n)].filter((x) => x.type === 'Article');
-    const isDoc = n.dom === 'DOC';
+    const isDoc = estDoc(n.dom);
     const pref = isDoc ? '' : t.prefix || (/^[A-Z]+$/.test(t.code) ? t.code : '');
     const ssPages = pref && st.ss && st.ss.erp ? st.ss.erp[pref] || [] : [];
     const toc = secs.map((sec) => {
@@ -654,7 +682,7 @@
           <p class="hint">${isDoc ? esc([n.nota, fmtMois(n.depuis)].filter(Boolean).join(' · ')) + ` · ${arts.length} fiche${arts.length > 1 ? 's' : ''}` : `${esc(n.titre)} · ${arts.length} article${arts.length > 1 ? 's' : ''}`}${t.fut ? ` · <b class="tfut">${t.fut} modifié${t.fut > 1 ? 's' : ''} prochainement</b>` : ''}</p>
           <div class="chapacts">
             ${t.ss ? `<a class="btn ghost" href="${esc(t.ss)}" target="_blank" rel="noopener">Ouvrir ${esc(t.code)} sur SiteSecurite ↗</a>` : ''}
-            ${n.lien ? `<a class="btn ghost" href="${esc(n.lien)}" target="_blank" rel="noopener">${isDoc ? 'Ouvrir le PDF ↗' : 'Légifrance ↗'}</a>` : ''}
+            ${n.lien ? `<a class="btn ghost" href="${esc(n.lien)}" target="_blank" rel="noopener">${!isDoc || /^https?:/.test(n.lien) ? 'Légifrance ↗' : 'Ouvrir le PDF ↗'}</a>` : ''}
             <label class="goto">Aller à ${isDoc ? 'la fiche' : pref ? esc(pref) : 'l’article'} <input id="gotoNum" inputmode="decimal" placeholder="n°" aria-label="Numéro"></label>
           </div></div></div>
       ${toc ? `<div class="toc">${toc}</div>` : ''}
@@ -688,15 +716,22 @@
       const cur = tileFor(sel);
       h += `<div class="dom-${d}"><button class="tdom" data-board="${d}"><span class="bar"></span>${esc(DOMAINES[d].label)}</button>`;
       for (const g of st.plans[d] || []) {
+        // les circulaires sont trop nombreuses pour le sommaire : les plus récentes du thème, puis un renvoi au tableau
+        const vis = d === 'CIRC' && g.tuiles.length > 6
+          ? (cur && g.tuiles.some((t) => t.node === cur.node) ? g.tuiles : g.tuiles.slice(0, 5)) : g.tuiles;
         h += `<div class="tgroup">${esc(g.groupe)}</div><ul class="codelist">`;
-        for (const t of g.tuiles) {
+        for (const t of vis) {
           h += `<li><button class="ci${cur && cur.node === t.node && t.node ? ' sel' : ''}" ${t.node ? `data-open="${t.node}"` : (t.ss ? `data-href="${esc(t.ss)}"` : 'disabled')}><span class="cc${t.code.length > 4 ? ' long' : ''}">${esc(t.code)}</span><span class="cl">${esc(t.label)}</span><span class="cnt">${t.node ? t.arts : '↗'}</span></button></li>`;
         }
+        if (vis.length < g.tuiles.length) h += `<li><button class="ci more" data-board="${d}"><span class="cl">+ ${g.tuiles.length - vis.length} autres circulaires</span></button></li>`;
         h += '</ul>';
       }
-      h += `<details class="plan"${sel && sel.dom === d && !cur ? ' open' : ''}><summary>${d === 'DOC' ? 'Plan détaillé des documents' : 'Plan officiel des textes'}</summary><ul class="tree" role="tree">`;
-      for (const t of tx) h += treeItem(t, sel);
-      h += '</ul></details></div>';
+      if (d !== 'CIRC') {
+        h += `<details class="plan"${sel && sel.dom === d && !cur ? ' open' : ''}><summary>${estDoc(d) ? 'Plan détaillé des documents' : 'Plan officiel des textes'}</summary><ul class="tree" role="tree">`;
+        for (const t of tx) h += treeItem(t, sel);
+        h += '</ul></details>';
+      }
+      h += '</div>';
     }
     $('#tree').innerHTML = h || '<p class="empty">Aucune réglementation sélectionnée.</p>';
     const s = $('#tree .ci.sel') || $('#tree .tn.sel') || (st.view && st.view.v === 'board' && $(`#tree [data-board="${st.view.dom}"]`));
@@ -723,17 +758,21 @@
     setSide(false);
     const arts = st.nodes.filter((n) => n.type === 'Article' && st.domOn.has(n.dom));
     const fut = arts.filter((n) => n.futDate).sort((a, b) => a.futDate.localeCompare(b.futDate));
-    const rec = arts.filter((n) => n.depuis && n.dom !== 'DOC').sort((a, b) => b.depuis.localeCompare(a.depuis)).slice(0, 10);
+    const rec = arts.filter((n) => n.depuis && !estDoc(n.dom)).sort((a, b) => b.depuis.localeCompare(a.depuis)).slice(0, 10);
     const lastCm = st.comments.slice(0, 8);
     const signs = ORDRE_DOM.filter((d) => st.domOn.has(d)).map((d) => {
       const a = arts.filter((n) => n.dom === d); if (!a.length) return '';
       const last = a.reduce((m, n) => (n.depuis > m ? n.depuis : m), '');
       const nf = a.filter((n) => n.futDate).length;
       const txt = st.nodes.find((n) => n.type === 'Texte' && n.dom === d);
-      if (d === 'DOC') {
-        const nd = st.nodes.filter((n) => n.type === 'Texte' && n.dom === 'DOC').length;
-        return `<button class="sign dom-DOC" data-board="DOC"><b>Doctrine</b><span>Guides pratiques et doctrines</span>
-          <small>${nd} document${nd > 1 ? 's' : ''} · ${a.length} fiches · reliées aux articles cités</small></button>`;
+      if (estDoc(d)) {
+        const nd = st.nodes.filter((n) => n.type === 'Texte' && n.dom === d).length;
+        const themes = new Set(st.nodes.filter((n) => n.type === 'Texte' && n.dom === d).map((n) => n.chemin));
+        return d === 'DOC'
+          ? `<button class="sign dom-DOC" data-board="DOC"><b>Doctrine</b><span>Guides pratiques et doctrines</span>
+            <small>${nd} document${nd > 1 ? 's' : ''} · ${a.length} fiches · reliées aux articles cités</small></button>`
+          : `<button class="sign dom-CIRC" data-board="CIRC"><b>Circulaires</b><span>Circulaires et instructions de l’État</span>
+            <small>${nd} circulaire${nd > 1 ? 's' : ''} · ${themes.size} thèmes · texte intégral cherchable</small></button>`;
       }
       return `<button class="sign dom-${d}" data-board="${d}"><b>${esc(DOMAINES[d].court)}</b>
         <span>${esc(DOMAINES[d].label)}</span>
@@ -1765,7 +1804,7 @@
     if (gi) gi.addEventListener('keydown', (e) => {
       if (e.key !== 'Enter') return;
       const v = gi.value.trim().toUpperCase(); if (!v) return;
-      const pref = n.dom === 'DOC' ? '' : tile.prefix || (/^[A-Z]+$/.test(tile.code) ? tile.code : '');
+      const pref = estDoc(n.dom) ? '' : tile.prefix || (/^[A-Z]+$/.test(tile.code) ? tile.code : '');
       const want = S.normNum((/^\d/.test(v) && pref ? pref : '') + v);
       const hit = readCtx.items.find((x) => x.type === 'Article' && S.normNum(x.num) === want);
       if (hit) { gi.value = ''; scrollToItem(hit.id); } else toast(`Pas d'article ${(/^\d/.test(v) && pref ? pref + ' ' : '') + v} dans ce chapitre`);
@@ -1804,7 +1843,7 @@
   function docItemHTML(it, nc, imgs) {
     const r = pageRange(it);
     const pages = r ? Array.from({ length: Math.min(8, r[1] - r[0] + 1) }, (_, k) => r[0] + k) : [];
-    return `<article class="art doc dom-DOC" id="a-${it.id}" data-art="${it.id}">
+    return `<article class="art doc dom-${it.dom}" id="a-${it.id}" data-art="${it.id}">
       <button class="plate" data-focus="${it.id}" aria-label="Commentaires de ${esc(dispNum(it))}">${esc(dispNum(it))}</button>
       <div class="artbody">
         <h3 class="doctitle">${esc(it.titre)}</h3>
@@ -1812,7 +1851,8 @@
         ${pages.length ? `<div class="pdfpages" aria-label="Pages du document">${pages.map((p) => `<button data-page="${esc(pageImg(it, p))}" title="Agrandir la page ${p}"><img loading="lazy" src="${esc(pageImg(it, p))}" alt="Page ${p} du document"><span>p. ${p}</span></button>`).join('')}</div>` : ''}
         <div class="meta">
           ${pagesLabel(it) ? `<span class="pill">${esc(pagesLabel(it))}</span>` : ''}
-          ${it.depuis ? `<span class="pill">Édition ${esc(fmtMois(it.depuis))}</span>` : ''}
+          ${it.etat === 'ABROGE' ? '<span class="pill warn">Texte abrogé</span>' : ''}
+          ${it.depuis ? `<span class="pill">${it.dom === 'CIRC' ? 'Signée le ' + esc(fmtDate(it.depuis)) : 'Édition ' + esc(fmtMois(it.depuis))}</span>` : ''}
           ${it.tags.map((t) => `<span class="tag">${esc(t)}</span>`).join('')}
         </div>
         ${imgs.length ? `<div class="thumbs" data-imgs="${it.row}"></div>` : ''}
@@ -1833,7 +1873,7 @@
     const nc = (st.cmtBy.get(it.row) || []).length;
     const imgs = (st.cmtBy.get(it.row) || []).flatMap((c) => c.images).slice(0, 6);
     const recent = it.depuis && it.depuis >= new Date(Date.now() - 365 * 864e5).toISOString().slice(0, 10);
-    if (it.dom === 'DOC') return docItemHTML(it, nc, imgs);
+    if (estDoc(it.dom)) return docItemHTML(it, nc, imgs);
     const cites = st.citedBy.get(it.id) || [];
     return `<article class="art dom-${it.dom}${it.etat === 'A_VENIR' ? ' abroge' : ''}" id="a-${it.id}" data-art="${it.id}">
       <button class="plate" data-focus="${it.id}" aria-label="Commentaires et historique de ${esc(dispNum(it))}">${esc(dispNum(it))}${it.etat === 'A_VENIR' ? '<small>à venir</small>' : ''}</button>
@@ -1932,10 +1972,10 @@
           <div class="thumbs" id="preview"></div>
           <button class="btn" type="submit">Publier le commentaire</button>
         </form>`;
-    } else if (st.sideTab === 'hist' && n.dom === 'DOC') {
+    } else if (st.sideTab === 'hist' && estDoc(n.dom)) {
       const d = st.byId.get(n.legitext) || {};
       body = `<ul class="hist"><li><b>${esc(d.titre || '')}</b></li>${d.nota ? `<li>Source : ${esc(d.nota)}</li>` : ''}${d.depuis ? `<li>Édition ${esc(fmtMois(d.depuis))}</li>` : ''}<li>Fiche §${esc(n.num)}, ${esc(pagesLabel(n))}</li></ul>
-        <p style="margin-top:14px">${n.lien ? `<a href="${esc(n.lien)}" target="_blank" rel="noopener">Ouvrir le PDF à cette page ↗</a>` : ''}</p>`;
+        <p style="margin-top:14px">${n.lien ? `<a href="${esc(n.lien)}" target="_blank" rel="noopener">${/^https?:/.test(n.lien) ? 'Voir sur Légifrance ↗' : 'Ouvrir le PDF à cette page ↗'}</a>` : ''}</p>`;
     } else if (st.sideTab === 'hist') {
       const hist = n.hist || [];
       body = `<ul class="hist">
@@ -2060,7 +2100,7 @@
     const nc = (st.cmtBy.get(n.row) || []).length;
     const body = n.type === 'Article' ? S.snippet(n.texte || n.fut, terms, 300, nSent) : S.highlight(n.titre, terms);
     return `<div class="hit dom-${n.dom}"><button class="plate" data-open="${n.id}">${n.type === 'Article' ? esc(dispNum(n)) : '§'}</button>
-      <div><div class="where">${esc(DOMAINES[n.dom].court)} › ${esc(n.chemin.split(' › ').slice(-2).join(' › '))}${n.dom === 'DOC' && n.type === 'Article' ? ` › <b>${esc(n.titre)}</b>` : ''}</div>
+      <div><div class="where">${esc(DOMAINES[n.dom].court)} › ${esc(n.chemin.split(' › ').slice(-2).join(' › '))}${estDoc(n.dom) && n.type === 'Article' ? ` › <b>${esc(n.titre)}</b>` : ''}</div>
       <div class="snip">${body}</div>
       <div class="meta">${n.futDate ? `<span class="pill warn">Modifié au ${fmtDate(n.futDate)}</span>` : ''}${nc ? `<span class="pill">💬 ${nc}</span>` : ''}${n.tags.map((t) => `<span class="tag">${esc(t)}</span>`).join('')}</div></div></div>`;
   }
@@ -2269,7 +2309,7 @@
     if (d.pin) { if (!st.pins.includes(d.pin)) st.pins.unshift(d.pin); hidePop(); st.sideTab = 'pins'; if (!st.active) st.active = st.byId.get(d.pin); setSide(true); renderSide(); $('#side').classList.add('open'); toast('Article épinglé'); return; }
     if (d.unpin) { st.pins = st.pins.filter((x) => x !== d.unpin); renderSide(); return; }
     if (d.untag) { const n = st.active; const tags = n.tags.filter((x) => x !== d.untag); if (await act([['UpdateRecord', 'REG_Articles', n.row, { Mots_cles: ['L', ...tags] }]])) { n.tags = tags; renderSide(); refreshArticle(n); } return; }
-    if (d.copy) { const n = st.byId.get(d.copy); const ref = n.dom === 'DOC' ? `${n.chemin.split(' › ')[0]}, §${n.num} ${n.titre} (${pagesLabel(n)})` : `${dispNum(n)} — ${n.chemin.split(' › ')[0]}`; try { await navigator.clipboard.writeText(ref); toast('Référence copiée'); } catch (err) { toast(ref); } return; }
+    if (d.copy) { const n = st.byId.get(d.copy); const ref = estDoc(n.dom) ? `${n.chemin.split(' › ')[0]}, §${n.num} ${n.titre} (${pagesLabel(n)})` : `${dispNum(n)} — ${n.chemin.split(' › ')[0]}`; try { await navigator.clipboard.writeText(ref); toast('Référence copiée'); } catch (err) { toast(ref); } return; }
     if (d.ss) { const n = st.byId.get(d.ss); try { await navigator.clipboard.writeText(dispNum(n)); } catch (err) { /* presse-papiers indisponible */ } window.open(ssPortal(n.dom), '_blank', 'noopener'); toast(`${dispNum(n)} copié : collez-le dans la recherche SiteSecurite`); return; }
     if (d.vf) { st.vf[d.vf] = d.val; renderVeille(); return; }
     if (d.vset) { setVeille(+d.vset, { Statut: d.s }); return; }

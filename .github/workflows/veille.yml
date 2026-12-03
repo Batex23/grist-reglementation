@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["widget/**", "sync/**", "documents/**", "data/cibles.json", ".github/workflows/**"]
+    paths: ["widget/**", "sync/**", "documents/**", "data/cibles.json", "data/circulaires.json.gz", ".github/workflows/**"]
 
 permissions:
   contents: read
@@ -76,12 +76,13 @@ jobs:
       - name: Ajouter la doctrine et les guides (dossier documents/)
         run: python -I sync/documents.py fusionner data/reglementation.json --images widget/documents
 
-      - name: Lire les circulaires et instructions (base CIRCULAIRES de la DILA, reprise d'un jour à l'autre)
-        run: python -I sync/circulaires.py maj --minutes 25
+      - name: Nouveaux dépôts de circulaires (base CIRCULAIRES de la DILA)
+        # le fond est versionné (data/circulaires.json.gz) : il ne reste que les dépôts du jour à lire
+        run: python -I sync/circulaires.py maj --minutes 10
         continue-on-error: true
-        timeout-minutes: 40
+        timeout-minutes: 20
 
-      - name: Ajouter les circulaires « sécurité incendie »
+      - name: Ajouter les circulaires et instructions « sécurité incendie »
         run: python -I sync/circulaires.py fusionner data/reglementation.json
 
       - name: Calculer les vecteurs sémantiques des articles modifiés

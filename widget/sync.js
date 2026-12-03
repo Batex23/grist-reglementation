@@ -4,8 +4,8 @@
   'use strict';
 
   const ch = (...v) => JSON.stringify({ choices: v });
-  const DOMS = ['ERP', 'IGH', 'HAB', 'CDT', 'CCH', 'DOC'];
-  const NATURES = ['Modification', 'Nouvel article', 'Abrogation', 'Modification à venir', 'Parution SiteSecurite', 'Nouveau document', 'Document mis à jour'];
+  const DOMS = ['ERP', 'IGH', 'HAB', 'CDT', 'CCH', 'DOC', 'CIRC'];
+  const NATURES = ['Modification', 'Nouvel article', 'Abrogation', 'Modification à venir', 'Parution SiteSecurite', 'Nouveau document', 'Document mis à jour', 'Document retiré', 'Circulaire abrogée'];
 
   // [id, type, widgetOptions?, formule déclencheur?]
   const SCHEMA = {
@@ -40,8 +40,8 @@
   const SYNC_FIELDS = ['Identifiant', 'Parent', 'Type', 'Domaine', 'Numero', 'Titre', 'Chemin', 'Niveau', 'Ordre', 'Texte', 'Texte_HTML',
     'Nota', 'Etat', 'En_vigueur_depuis', 'Fin_de_vigueur', 'Historique', 'Version_a_venir', 'Version_a_venir_HTML', 'Date_a_venir',
     'A_venir_par', 'Texte_officiel', 'Derniere_modif_texte', 'Lien_Legifrance', 'Vecteur', 'Pages'];
-  const COMPARE = ['Texte', 'Etat', 'Version_a_venir', 'Titre', 'Chemin', 'Ordre', 'Parent', 'Vecteur', 'Texte_HTML', 'Historique', 'Pages', 'Lien_Legifrance', 'Nota'];
-  const SCHEMA_VERSION = '2';
+  const COMPARE = ['Texte', 'Etat', 'Version_a_venir', 'Titre', 'Chemin', 'Domaine', 'Numero', 'Ordre', 'Parent', 'Vecteur', 'Texte_HTML', 'Historique', 'Pages', 'Lien_Legifrance', 'Nota'];
+  const SCHEMA_VERSION = '3';
 
   const ts = (iso) => { if (!iso) return null; const [y, m, d] = iso.slice(0, 10).split('-').map(Number); return Date.UTC(y, m - 1, d) / 1000; };
   const iso = (v) => (v == null || v === '' ? '' : typeof v === 'number' ? new Date(v * 1000).toISOString().slice(0, 10) : String(v).slice(0, 10));
@@ -229,8 +229,8 @@
     const initial = exist.size === 0;
     const veille = [], maj = new Map(), ajout = [];
     const note = (v) => { if (deja.has(v.Cle)) return; deja.add(v.Cle); veille.push({ Statut: 'À lire', Date: ts(day), ...v }); };
-    // Doctrine & guides : la veille se fait au niveau du document, pas de chaque fiche
-    const isDoc = (n) => n.Domaine === 'DOC';
+    // Doctrine, guides et circulaires : la veille se fait au niveau du document, pas de chaque fiche
+    const isDoc = (n) => n.Domaine === 'DOC' || n.Domaine === 'CIRC';
     const empreinte = (h) => { try { return (JSON.parse(h || '{}') || {}).empreinte || ''; } catch (e) { return ''; } };
     const docsNouveaux = [];
     for (const n of nouveaux) {
@@ -238,7 +238,7 @@
       const r = exist.get(n.Identifiant);
       if (!r) docsNouveaux.push(n);
       else if (!initial && empreinte(r.Historique) && empreinte(r.Historique) !== empreinte(n.Historique)) {
-        note({ Domaine: 'DOC', Nature: 'Document mis à jour', Titre: `${n.Titre} : nouvelle version`, Article: r.id,
+        note({ Domaine: n.Domaine, Nature: 'Document mis à jour', Titre: `${n.Titre} : nouvelle version`, Article: r.id,
           Source: n.Nota, Lien: n.Lien_Legifrance, Date_effet: ts(n.En_vigueur_depuis), Cle: `docmaj:${n.Identifiant}:${empreinte(n.Historique)}` });
       }
     }
@@ -271,16 +271,16 @@
     }
     for (const [ident, r] of exist) {
       // document (guide, circulaire) retiré : circulaire abrogée ou document supprimé du dossier
-      if (r.Type === 'Texte' && r.Domaine === 'DOC' && !nouveauxIds.has(ident) && r.Etat !== 'ABROGE' && !maj.has(r.id) && !initial) {
+      if (r.Type === 'Texte' && isDoc(r) && !nouveauxIds.has(ident) && r.Etat !== 'ABROGE' && !maj.has(r.id) && !initial) {
         maj.set(r.id, { Etat: 'ABROGE', Fin_de_vigueur: ts(day), Mis_a_jour: ts(day) });
         const circ = /^DOC:circ-/.test(ident);
-        note({ Domaine: 'DOC', Nature: circ ? 'Circulaire abrogée' : 'Document retiré', Titre: `${circ ? 'Circulaire abrogée' : 'Document retiré'} : ${r.Titre}`,
+        note({ Domaine: r.Domaine, Nature: circ ? 'Circulaire abrogée' : 'Document retiré', Titre: `${circ ? 'Circulaire abrogée' : 'Document retiré'} : ${r.Titre}`,
           Article: r.id, Lien: r.Lien_Legifrance, Cle: `docretire:${ident}` });
         continue;
       }
       if (nouveauxIds.has(ident) || r.Type !== 'Article' || r.Etat === 'ABROGE' || maj.has(r.id)) continue;
       maj.set(r.id, { Etat: 'ABROGE', Fin_de_vigueur: ts(day), Mis_a_jour: ts(day) });
-      if (r.Domaine === 'DOC') continue; // fiche retirée d'un document : pas d'alerte
+      if (isDoc(r)) continue; // fiche retirée d'un document : pas d'alerte
       note({ Domaine: r.Domaine, Nature: 'Abrogation', Titre: `Article ${r.Numero} abrogé`, Article: r.id,
         Ancien_texte: r.Texte, Lien: r.Lien_Legifrance, Cle: `abro:${ident}` });
     }
@@ -294,7 +294,7 @@
     ajout.forEach((f, i) => rows.set(f.Identifiant, ids[i]));
     if (!initial) {
       ajout.forEach((f, i) => {
-        if (f.Type === 'Article' && f.Etat !== 'A_VENIR' && f.Domaine !== 'DOC') {
+        if (f.Type === 'Article' && f.Etat !== 'A_VENIR' && !isDoc(f)) {
           note({ Domaine: f.Domaine, Nature: 'Nouvel article', Titre: `Nouvel article ${f.Numero}`, Article: ids[i],
             Nouveau_texte: f.Texte, Lien: f.Lien_Legifrance, Date_effet: f.En_vigueur_depuis, Cle: `nouv:${f.Identifiant}` });
         }
@@ -304,7 +304,8 @@
         let dep = ''; try { dep = (JSON.parse(n.Historique || '{}') || {}).depot || ''; } catch (e) { /* ignore */ }
         if (dep && (new Date(day) - new Date(dep)) / 864e5 > 90) continue;
         const nb = nouveaux.filter((x) => x.Texte_officiel === n.Identifiant && x.Type === 'Article').length;
-        note({ Domaine: 'DOC', Nature: 'Nouveau document', Titre: `Nouveau document : ${n.Titre}`, Article: rows.get(n.Identifiant) || null,
+        const quoi = n.Domaine === 'CIRC' ? 'Nouvelle circulaire' : 'Nouveau document';
+        note({ Domaine: n.Domaine, Nature: 'Nouveau document', Titre: `${quoi} : ${n.Titre}`, Article: rows.get(n.Identifiant) || null,
           Source: [n.Nota, `${nb} fiche${nb > 1 ? 's' : ''}`].filter(Boolean).join(' — '), Lien: n.Lien_Legifrance,
           Date_effet: ts(n.En_vigueur_depuis), Cle: `docnouv:${n.Identifiant}` });
       }

@@ -39,7 +39,7 @@ UA = {"User-Agent": "grist-veille-incendie/1.0"}
 
 # --------------------------------------------------------------------------- schéma Grist
 
-CHOIX_DOMAINE = ["ERP", "IGH", "HAB", "CDT", "CCH", "DOC"]
+CHOIX_DOMAINE = ["ERP", "IGH", "HAB", "CDT", "CCH", "DOC", "CIRC"]
 
 
 def choix(*vals):
