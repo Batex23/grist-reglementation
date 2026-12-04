@@ -923,6 +923,21 @@
    "ordre": 55
   },
   {
+   "id": "MS54_zones-ssi",
+   "titre": "Zones du SSI : ZD, ZS et ZA",
+   "articles": [
+    "ERP:MS 54",
+    "ERP:MS 55",
+    "ERP:MS 53",
+    "ERP:MS 62",
+    "ERP:MS 64",
+    "ERP:MS 66"
+   ],
+   "legende": "Une zone de diffusion d'alarme englobe une ou plusieurs zones de mise en sécurité, qui englobent chacune une ou plusieurs zones de détection. Les trois découpages n'ont pas les mêmes limites géographiques.",
+   "ordre": 56,
+   "image": "MS54_zones-ssi.png?v=416ee9592d"
+  },
+  {
    "id": "N2_restaurants",
    "titre": "Type N : restaurants et débits de boissons",
    "articles": [
@@ -939,7 +954,7 @@
     "Seuls les dégagements accessoires peuvent être communs avec des tiers (N 6). Bougies admises seulement dans les salles, sur supports stables et incombustibles (N 12)."
    ],
    "image": "N2_restaurants.png?v=384abbe612",
-   "ordre": 56
+   "ordre": 57
   },
   {
    "id": "O9_hotels",
@@ -957,7 +972,7 @@
     "Assujettis : hôtels de 100 personnes et plus ; autres hébergements à exploitation collective homogène au-delà de 15 personnes (O 1). Locaux de déchets > 50 m² : risques importants ; ≤ 50 m², réserves, lingeries, bagageries : risques moyens (O 5)."
    ],
    "image": "O9_hotels.png?v=d7e5f5aa88",
-   "ordre": 57
+   "ordre": 58
   },
   {
    "id": "P2_salles-de-danse",
@@ -975,7 +990,7 @@
     "Locaux à risques importants : stockage de disques et bandes non utilisés pendant la soirée ; risques moyens : réserves, articles de cotillons, offices, lingeries (P 5). Installations électriques BE 2 (P 16) ; chauffage électrique fixe à 100 °C de surface au plus (P 15)."
    ],
    "image": "P2_salles-de-danse.png?v=4c8dd10f0c",
-   "ordre": 58
+   "ordre": 59
   },
   {
    "id": "PE11_5e-categorie-degagements",
@@ -992,7 +1007,7 @@
     "Escaliers protégés si le plancher bas accessible est à plus de 8 m, cage CF 1 h et portes PF ½ h (PE 11 § 6)."
    ],
    "image": "PE11_5e-categorie-degagements.png?v=ab9fda30ac",
-   "ordre": 59
+   "ordre": 60
   },
   {
    "id": "PS8_structure-isolement",
@@ -1010,7 +1025,7 @@
     "Parois en M 0 / A2-s2, d0 ; revêtements M 1 / B-s3, d0 (PS 16). Désenfumage naturel limité aux niveaux de référence et adjacents, 12 dm² par véhicule (PS 18)."
    ],
    "image": "PS8_structure-isolement.png?v=6044e65e32",
-   "ordre": 60
+   "ordre": 61
   },
   {
    "id": "PS12_compartiments-escaliers",
@@ -1027,7 +1042,7 @@
     "Tunnel de circulation de plus de 50 m : 40 m au plus pour en sortir, désenfumage (900 m³/h par 5 m, 600 si sprinklé) (PS 14)."
    ],
    "image": "PS12_compartiments-escaliers.png?v=05246c584e",
-   "ordre": 61
+   "ordre": 62
   },
   {
    "id": "R6_enseignement",
@@ -1045,7 +1060,7 @@
     "Exercices d'évacuation pendant l'année, le premier dans le mois qui suit la rentrée, de nuit s'il y a des locaux à sommeil (R 33)."
    ],
    "image": "R6_enseignement.png?v=222e2deed6",
-   "ordre": 62
+   "ordre": 63
   },
   {
    "id": "T23_stands-expositions",
@@ -1063,7 +1078,7 @@
     "Vélums horizontaux autorisés le temps de la manifestation, en M 1 (M 2 si sprinklé) (T 22). Chargé de sécurité désigné par l'organisateur ; demande d'autorisation deux mois avant l'ouverture (T 5, T 6)."
    ],
    "image": "T23_stands-expositions.png?v=c7f27c26fb",
-   "ordre": 63
+   "ordre": 64
   },
   {
    "id": "U10_zones-protegees",
@@ -1080,7 +1095,7 @@
     "Circulations des niveaux à sommeil désenfumées mécaniquement quelle que soit leur longueur (naturel possible en R+1 après avis), asservies à la détection de la zone sinistrée (U 26)."
    ],
    "image": "U10_zones-protegees.png?v=e735cbdadc",
-   "ordre": 64
+   "ordre": 65
   },
   {
    "id": "W3_bureaux",
@@ -1099,7 +1114,7 @@
     "Assujettis : 100 personnes en sous-sol, 100 en étages, 200 au total (W 1). Salles de coffres admises à plus de 6 m de profondeur (W 5)."
    ],
    "image": "W3_bureaux.png?v=15b9762b9e",
-   "ordre": 65
+   "ordre": 66
   },
   {
    "id": "X2_etablissements-sportifs",
@@ -1118,7 +1133,7 @@
     "Couvertures à plus de 8 m d'un tiers ou de la limite de parcelle : M 3 admis (M 2 sur 3 m au-dessus du sol) ; plafonds des grands volumes M 3, résilles bois interdites (X 7, X 15). Pédiluves de 0,15 m au plus (X 8)."
    ],
    "image": "X2_etablissements-sportifs.png?v=2df14e89ce",
-   "ordre": 66
+   "ordre": 67
   },
   {
    "id": "HAB3_familles",
@@ -1134,7 +1149,7 @@
     "Collectif R+3 dont le plancher bas du logement le plus haut est à plus de 8 m : escaliers encloisonnés, sauf escaliers extérieurs (art. 3, 2°)."
    ],
    "image": "HAB3_familles.png?v=c230ee0677",
-   "ordre": 67
+   "ordre": 68
   },
   {
    "id": "HAB4_voie-echelles",
@@ -1149,7 +1164,7 @@
     "Ce sont ces valeurs (1 à 8 m, 100 kN sur Ø 20 cm) que l'ancienne fiche ERP C.3 reprenait : elles sont propres à l'habitation. Voie engins habitation : 130 kN (40 + 90 kN, essieux à 4,50 m), hauteur libre 3,50 m (3,30 + 0,20)."
    ],
    "image": "HAB4_voie-echelles.png?v=9d51f69cd1",
-   "ordre": 68
+   "ordre": 69
   },
   {
    "id": "GH7_volume-protection",
@@ -1165,7 +1180,7 @@
     "Planche ajoutée : l'ancien recueil ne traitait pas les IGH. Structure de l'IGH : SF 2 h ou R 120 (GH 9)."
    ],
    "image": "GH7_volume-protection.png?v=42c9e72ae7",
-   "ordre": 69
+   "ordre": 70
   }
  ]
 }
