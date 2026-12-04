@@ -9,12 +9,18 @@
     return (s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[’']/g, ' ').replace(/œ/g, 'oe');
   }
 
+  /* Suffixes dérivationnels, au singulier seulement : la marque du pluriel est retirée avant.
+     Traiter les deux ensemble faisait diverger « escalier » (→ escali) et « escaliers » (→ escalier). */
+  const SUFFIXES = ['issement', 'atrice', 'ateur', 'ation', 'ement', 'ance', 'ence', 'isme', 'iste', 'able', 'ible',
+    'ique', 'euse', 'eur', 'ite', 'ive', 'elle', 'if', 'ee', 'er', 'ez', 'e']
+    .sort((a, b) => b.length - a.length);
+
   function stem(w) {
-    if (w.length <= 3 || /\d/.test(w)) return w;
-    const suf = ['issements', 'issement', 'atrices', 'ateurs', 'ations', 'atrice', 'ateur', 'ation', 'ements', 'ement',
-      'ances', 'ences', 'ance', 'ence', 'ismes', 'isme', 'istes', 'iste', 'ables', 'able', 'ibles', 'ible', 'iques', 'ique',
-      'euses', 'euse', 'eurs', 'eur', 'ites', 'ite', 'ives', 'ive', 'ifs', 'if', 'elles', 'elle', 'ees', 'ee', 'es', 'er', 'ez', 'e', 's', 'x'];
-    for (const s of suf) {
+    if (/\d/.test(w)) return w;
+    if (w.length > 4 && w.endsWith('aux')) w = w.slice(0, -3) + 'al';
+    else if (w.length > 3 && (w.endsWith('s') || w.endsWith('x'))) w = w.slice(0, -1);
+    if (w.length <= 3) return w;
+    for (const s of SUFFIXES) {
       if (w.endsWith(s) && w.length - s.length >= 4) return w.slice(0, -s.length);
     }
     return w;
