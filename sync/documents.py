@@ -629,9 +629,15 @@ def figures(noeuds, dest=None):
         shutil.copytree(racine, os.path.join(dest, "figures"), dirs_exist_ok=True, ignore=shutil.ignore_patterns("index.json"))
     return total
 
-def images(dest):
-    """Copie les PDF et rend chaque page en image (JPEG ~110 dpi) : dest/<slug>/p001.jpg."""
+def images(dest, noeuds=()):
+    """Copie les PDF et les schémas qu'ils contiennent dans dest/<slug>/.
+    Les pages entières ne sont rendues en image que là où une fiche en appelle une
+    (tableaux illisibles après OCR) : le reste ne servirait qu'à dupliquer le PDF."""
     os.makedirs(dest, exist_ok=True)
+    voulues = {}
+    for n in noeuds:
+        for s, p in re.findall(r'documents/([\w\-.]+)/p(\d{3})\.jpg', n.get("Texte_HTML") or ""):
+            voulues.setdefault(s, set()).add(int(p))
     for nom in os.listdir(DOSSIER):
         if not nom.lower().endswith(".pdf"):
             continue
@@ -639,16 +645,14 @@ def images(dest):
         shutil.copy(pdf, os.path.join(dest, nom))
         d = os.path.join(dest, slug(nom))
         os.makedirs(d, exist_ok=True)
-        run(["pdftoppm", "-r", "110", "-jpeg", "-jpegopt", "quality=72", pdf, os.path.join(d, "p")])
-        # pdftoppm numérote p-01 / p-001 selon le nombre de pages : on uniformise
-        for f in os.listdir(d):
-            m = re.match(r"p-(\d+)\.jpg$", f)
-            if m:
-                os.replace(os.path.join(d, f), os.path.join(d, f"p{int(m.group(1)):03d}.jpg"))
+        for p in sorted(voulues.get(slug(nom), ())):
+            run(["pdftoppm", "-r", "110", "-jpeg", "-jpegopt", "quality=72", "-f", str(p), "-l", str(p),
+                 "-singlefile", pdf, os.path.join(d, f"p{p:03d}")])
         with tempfile.TemporaryDirectory() as tmp:
             for im in images_pdf(pdf, tmp):
                 shutil.copy(im["src"], os.path.join(d, im["nom"]))
-    print(f"PDF et images des pages écrits dans {dest}", file=sys.stderr)
+    pages = sum(len(v) for v in voulues.values())
+    print(f"PDF et schémas écrits dans {dest} ({pages} page(s) rendue(s) en image)", file=sys.stderr)
 
 
 def fusionner(fichier, dossier_images=None):
@@ -659,7 +663,7 @@ def fusionner(fichier, dossier_images=None):
     json.dump(noeuds + docs, open(fichier, "w", encoding="utf-8"), ensure_ascii=False)
     print(f"{sum(1 for n in docs if n['Type'] == 'Texte')} document(s), {sum(1 for n in docs if n['Type'] == 'Article')} fiche(s) fusionnés dans {fichier}", file=sys.stderr)
     if dossier_images:
-        images(dossier_images)
+        images(dossier_images, docs)
 
 
 if __name__ == "__main__":

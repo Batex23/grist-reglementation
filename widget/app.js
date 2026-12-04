@@ -265,7 +265,6 @@
   /* Doctrine : adresse d'un PDF / d'une image de page, relative au widget */
   const docSlug = (n) => (n.legitext || '').replace(/^DOC:/, '');
   const pageRange = (n) => { const m = (n.pages || '').match(/^(\d+)(?:-(\d+))?/); return m ? [+m[1], +(m[2] || m[1])] : null; };
-  const pageImg = (n, p) => `documents/${encodeURIComponent(docSlug(n))}/p${String(p).padStart(3, '0')}.jpg`;
   const pagesLabel = (n) => { const r = pageRange(n); return r ? (r[1] > r[0] ? `p. ${r[0]} à ${r[1]}` : `p. ${r[0]}`) : ''; };
   const fmtMois = (d) => (d ? new Date(d + 'T12:00:00').toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }) : '');
 
@@ -1841,14 +1840,12 @@
   const moreObs = new IntersectionObserver((es) => { es.forEach((e) => { if (e.isIntersecting) { moreObs.unobserve(e.target); renderMore(); } }); }, { root: null, rootMargin: '600px' });
 
   function docItemHTML(it, nc, imgs) {
-    const r = pageRange(it);
-    const pages = r ? Array.from({ length: Math.min(8, r[1] - r[0] + 1) }, (_, k) => r[0] + k) : [];
+    // pas de fac-similé du PDF page à page : seuls les schémas du document sont repris, dans le texte même
     return `<article class="art doc dom-${it.dom}" id="a-${it.id}" data-art="${it.id}">
       <button class="plate" data-focus="${it.id}" aria-label="Commentaires de ${esc(dispNum(it))}">${esc(dispNum(it))}</button>
       <div class="artbody">
         <h3 class="doctitle">${esc(it.titre)}</h3>
         <div class="legal">${safeHTML(it.html, it.texte)}</div>
-        ${pages.length ? `<div class="pdfpages" aria-label="Pages du document">${pages.map((p) => `<button data-page="${esc(pageImg(it, p))}" title="Agrandir la page ${p}"><img loading="lazy" src="${esc(pageImg(it, p))}" alt="Page ${p} du document"><span>p. ${p}</span></button>`).join('')}</div>` : ''}
         <div class="meta">
           ${pagesLabel(it) ? `<span class="pill">${esc(pagesLabel(it))}</span>` : ''}
           ${it.etat === 'ABROGE' ? '<span class="pill warn">Texte abrogé</span>' : ''}
