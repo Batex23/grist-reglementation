@@ -1044,6 +1044,13 @@
     if (m.o === 'niveau') return niv <= 1 ? '1 personne pour 3 m²' : niv === 2 ? '1 personne pour 6 m²' : '1 personne pour 15 m²';
     return m.lab;
   }
+  /* Articles de référence du calcul. En 5e catégorie, le mode de calcul propre au type ne s'applique
+     que par le renvoi de PE 3, et PE 2 fixe les seuils du classement : les deux précèdent le type. */
+  function refArt(m, ct) {
+    if (!m) return '';
+    if (ct || /^PE /.test(m.ref) || currentCat() !== 5) return m.ref;
+    return `PE 2, PE 3 et ${m.ref}`;
+  }
   function methK(m, niv) {
     if (m.o === 'niveau') return niv <= 1 ? 1 / 3 : niv === 2 ? 1 / 6 : 1 / 15;
     return m.k;
@@ -1332,7 +1339,7 @@
       tr.querySelector('[data-f="pub"]').placeholder = e.calc;
       tr.querySelector('[data-f="pers"]').placeholder = e.persCalc;
       tr.querySelector('[data-tot]').textContent = e.cumul ? e.pub + e.pers : `(${e.pub + e.pers})`;
-      const ml = tr.querySelector('[data-mlab]'); if (ml && e.m) ml.innerHTML = `<b>${esc(e.m.ref)}</b> ${esc(methLabel(e.m, +r.niv))}`;
+      const ml = tr.querySelector('[data-mlab]'); if (ml && e.m) ml.innerHTML = `<b>${esc(refArt(e.m, e.ct))}</b> ${esc(methLabel(e.m, +r.niv))}`;
       if (e.ct) ct += e.pers; else if (e.cumul) { sp += e.pub; spe += e.pers; }
     });
     box.querySelector('[data-sum="pub"]').textContent = sp;
@@ -1460,11 +1467,15 @@
     const out = [];
     for (const n of nivs) {
       const loc = rows.filter((x) => x.niv === n);
+      const erp = loc.filter((x) => !x.e.ct);
+      /* Un seul local saisi pour le niveau : l'instructeur a regroupé le niveau entier. La ligne du
+         local ferait double emploi avec celle du niveau — on ne parle plus qu'en niveau. */
+      const regroupe = erp.length === 1 && erp[0].e.cumul;
       for (const x of loc) {
+        if (regroupe && !x.e.ct) continue;
         const ex = exigence(x.eff, 'local', groupe, x.e.ct, h8);
         out.push({ kind: 'loc', key: x.r.id, niv: n, loc: x.r.loc || (x.e.m ? x.e.m.lab : ''), eff: x.eff, cum: null, ex, ct: x.e.ct, nc: !x.e.cumul && !x.e.ct });
       }
-      const erp = loc.filter((x) => !x.e.ct);
       if (!erp.length) continue;
       const cum = n > 0 ? nivs.filter((k) => k >= n).reduce((k, m) => k + lvEff[m], 0) : n < 0 ? nivs.filter((k) => k <= n).reduce((k, m) => k + lvEff[m], 0) : nivs.reduce((k, m) => k + lvEff[m], 0);
       let base = cum;
@@ -1473,7 +1484,10 @@
       if (n < 0 && depth > 2 && cum > 100) { base = Math.ceil(Math.ceil(cum / 100) * 100 * (1 + 0.1 * Math.ceil(depth - 2)) - 1e-9); maj = `effectif théorique ${base} (CO 39 § 2 : arrondi à la centaine, + 10 % par mètre au-delà de 2 m)`; }
       const kind = n > 0 ? 'escE' : n < 0 ? 'escS' : 'rdc';
       const ex = exigence(base, kind, groupe, false, h8);
-      out.push({ kind: 'tot', key: 'L' + n, niv: n, loc: n === 0 ? 'Total (sorties)' : 'Total (escaliers)', eff: lvEff[n], cum: cum !== lvEff[n] ? cum : null, ex, maj });
+      const lab = n === 0
+        ? (regroupe ? 'Sorties du niveau' : 'Total (sorties)')
+        : (regroupe ? 'Escaliers du niveau' : 'Total (escaliers)');
+      out.push({ kind: 'tot', key: 'L' + n, niv: n, loc: lab, eff: lvEff[n], cum: cum !== lvEff[n] ? cum : null, ex, maj });
     }
     if (nivs.length && !nivs.includes(0)) {
       const tot = nivs.reduce((k, m) => k + lvEff[m], 0);
@@ -1553,8 +1567,9 @@
       const tot = e.pub + e.pers;
       const totTxt = e.ct ? `${tot} (Code du travail)` : e.cumul ? String(tot) : `${tot} (non cumulé)`;
       if (e.ct) ct += tot; else if (e.cumul) { sp += e.pub; spe += e.pers; }
-      body += `<tr>${first ? td(nivLbl(+x.niv), { rs: span }) : ''}${td(des)}${td(m.ref)}${td(methLabel(m, +x.niv))}${td(e.ct ? '—' : e.pub)}${td(e.pers)}${td(totTxt)}</tr>`;
-      tsv.push([first ? nivLbl(+x.niv) : '', des, m.ref, methLabel(m, +x.niv), e.ct ? '—' : e.pub, e.pers, totTxt].join('\t'));
+      const ref = refArt(m, e.ct);
+      body += `<tr>${first ? td(nivLbl(+x.niv), { rs: span }) : ''}${td(des)}${td(ref)}${td(methLabel(m, +x.niv))}${td(e.ct ? '—' : e.pub)}${td(e.pers)}${td(totTxt)}</tr>`;
+      tsv.push([first ? nivLbl(+x.niv) : '', des, ref, methLabel(m, +x.niv), e.ct ? '—' : e.pub, e.pers, totTxt].join('\t'));
     });
     body += `<tr>${td('TOTAL', { cs: 4, g: 1, b: 1 })}${td(sp, { g: 1, b: 1 })}${td(spe, { g: 1, b: 1 })}${td(sp + spe, { g: 1, b: 1 })}</tr>`;
     tsv.push(['TOTAL', '', '', '', sp, spe, sp + spe].join('\t'));
@@ -1563,7 +1578,7 @@
       const cat = c.cat || r.cat;
       after = `Établissement de type ${rowTypes().join(', ')}, classé en ${CAT_LBL[cat]} catégorie (${cat === 5 ? 'effectif du public : ' + sp : 'effectif total : ' + (sp + spe)} personnes)${ct ? ` ; ${ct} travailleurs dans des locaux relevant du seul Code du travail` : ''}.`;
     }
-    return { head, body, tsvH, tsv, after, cols: [9, 25, 11, 23, 11, 11, 10] };
+    return { head, body, tsvH, tsv, after, cols: [9, 23, 16, 20, 11, 11, 10] };
   }
   function degTable() {
     const c = calcState(); c.deg = c.deg || {};
