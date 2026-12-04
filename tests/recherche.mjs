@@ -20,7 +20,7 @@ const S = global_.RegSearch;
 const DONNEES = process.env.REG_JSON || path.join(RACINE, 'data', 'reglementation.json');
 const noeuds = JSON.parse(fs.readFileSync(DONNEES, 'utf8'));
 // questions associées aux articles (expérience : comble l'écart de vocabulaire entre la question et le texte)
-const QA = process.env.QA ? JSON.parse(fs.readFileSync(process.env.QA, 'utf8')) : {};
+const QA = process.env.QA === '0' ? {} : JSON.parse(fs.readFileSync(process.env.QA || path.join(RACINE, 'data', 'questions.json'), 'utf8'));
 
 // mêmes champs que buildIndex() dans app.js
 const parNum = new Map();
@@ -38,7 +38,8 @@ for (const n of noeuds) {
       num: n.Type === 'Article' ? `${n.Numero || ''} ${aff}` : '',
       path: (n.Chemin || '').split(' › ').slice(-3).join(' ') + ' ' + (n.Titre || ''),
       body: (n.Texte || '') + ' ' + (n.Version_a_venir || ''),
-      extra: (QA[`${n.Domaine}:${S.normNum(n.Numero || '')}`] || []).join(' . '),
+      qa: (QA[`${n.Domaine}:${S.normNum(n.Numero || '')}`] || []).join(' . '),
+      extra: '',
     },
   });
   lignes.push(n);

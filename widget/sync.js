@@ -18,6 +18,7 @@
       ['Version_a_venir', 'Text'], ['Version_a_venir_HTML', 'Text'], ['Date_a_venir', 'Date'], ['A_venir_par', 'Text'],
       ['Texte_officiel', 'Text'], ['Derniere_modif_texte', 'Date'], ['Lien_Legifrance', 'Text'],
       ['Mots_cles', 'ChoiceList', ch()], ['Vecteur', 'Text'], ['Mis_a_jour', 'Date'], ['Pages', 'Text'],
+      ['Questions', 'Text'], ['Questions_agents', 'Text'],
     ],
     REG_Commentaires: [
       ['Article', 'Ref:REG_Articles'],
@@ -39,9 +40,9 @@
   const DATE_COLS = new Set(['En_vigueur_depuis', 'Fin_de_vigueur', 'Date_a_venir', 'Derniere_modif_texte', 'Mis_a_jour', 'Date', 'Date_effet']);
   const SYNC_FIELDS = ['Identifiant', 'Parent', 'Type', 'Domaine', 'Numero', 'Titre', 'Chemin', 'Niveau', 'Ordre', 'Texte', 'Texte_HTML',
     'Nota', 'Etat', 'En_vigueur_depuis', 'Fin_de_vigueur', 'Historique', 'Version_a_venir', 'Version_a_venir_HTML', 'Date_a_venir',
-    'A_venir_par', 'Texte_officiel', 'Derniere_modif_texte', 'Lien_Legifrance', 'Vecteur', 'Pages'];
-  const COMPARE = ['Texte', 'Etat', 'Version_a_venir', 'Titre', 'Chemin', 'Domaine', 'Numero', 'Ordre', 'Parent', 'Vecteur', 'Texte_HTML', 'Historique', 'Pages', 'Lien_Legifrance', 'Nota'];
-  const SCHEMA_VERSION = '3';
+    'A_venir_par', 'Texte_officiel', 'Derniere_modif_texte', 'Lien_Legifrance', 'Vecteur', 'Pages', 'Questions'];
+  const COMPARE = ['Texte', 'Etat', 'Version_a_venir', 'Titre', 'Chemin', 'Domaine', 'Numero', 'Ordre', 'Parent', 'Vecteur', 'Texte_HTML', 'Historique', 'Pages', 'Lien_Legifrance', 'Nota', 'Questions'];
+  const SCHEMA_VERSION = '4';
 
   const ts = (iso) => { if (!iso) return null; const [y, m, d] = iso.slice(0, 10).split('-').map(Number); return Date.UTC(y, m - 1, d) / 1000; };
   const iso = (v) => (v == null || v === '' ? '' : typeof v === 'number' ? new Date(v * 1000).toISOString().slice(0, 10) : String(v).slice(0, 10));

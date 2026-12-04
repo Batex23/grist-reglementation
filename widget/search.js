@@ -40,7 +40,9 @@
       this.docs = docs;
       this.post = new Map();
       this.len = new Float32Array(docs.length);
-      const W = { num: 4, path: 1.3, body: 1, extra: 1.6 };
+      // qa : les questions auxquelles l'article répond. Poids élevé assumé — c'est le champ écrit
+      // exprès pour la recherche, et le seul qui comble l'écart entre la question et le texte.
+      const W = { num: 4, qa: 5, path: 1.3, body: 1, extra: 1.6 };
       let total = 0;
       docs.forEach((d, i) => {
         const tf = new Map();

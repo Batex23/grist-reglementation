@@ -85,6 +85,11 @@ jobs:
       - name: Ajouter les circulaires et instructions « sécurité incendie »
         run: python -I sync/circulaires.py fusionner data/reglementation.json
 
+      - name: Associer aux articles les questions auxquelles ils répondent
+        run: |
+          python -I sync/questions.py verifier data/reglementation.json || true
+          python -I sync/questions.py fusionner data/reglementation.json
+
       - name: Calculer les vecteurs sémantiques des articles modifiés
         working-directory: sync
         run: node embed.mjs ../data/reglementation.json ../data/vecteurs.json

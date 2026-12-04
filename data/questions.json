@@ -1,0 +1,1061 @@
+{
+ "_lisez-moi": [
+  "Les questions auxquelles chaque article répond, écrites dans les mots d'un préventionniste.",
+  "Elles sont indexées avec le texte : elles comblent l'écart entre la façon dont on pose la question",
+  "et la façon dont le règlement l'écrit (« vérifications avant ouverture » / « article R. 123-43 »).",
+  "Clé : DOMAINE:NUMÉRO sans espace ni point (ERP:CO38, CDT:R4216-8). Tout ajout est le bienvenu.",
+  "Vérification : python3 sync/questions.py verifier"
+ ],
+ "ERP:GN1": [
+  "comment classer un établissement en type",
+  "quels sont les types d'ERP",
+  "à quel type appartient mon établissement",
+  "quelle lettre de type pour une salle polyvalente, un magasin, un hôtel"
+ ],
+ "ERP:GN2": [
+  "plusieurs exploitations dans le même bâtiment, comment les classer",
+  "groupement d'établissements non isolés entre eux",
+  "faut-il cumuler les effectifs de plusieurs commerces",
+  "classement d'un groupement d'exploitations"
+ ],
+ "ERP:GN3": [
+  "bâtiments isolés entre eux faut-il les classer séparément",
+  "classement quand les exploitations sont isolées",
+  "groupement d'établissements isolés"
+ ],
+ "ERP:GN4": [
+  "peut-on déroger à une règle de sécurité",
+  "procédure d'adaptation des règles de sécurité",
+  "demande de dérogation et mesures compensatoires",
+  "qui décide d'une dérogation"
+ ],
+ "ERP:GN5": [
+  "un établissement avec des locaux de types différents",
+  "quelles règles quand plusieurs types cohabitent"
+ ],
+ "ERP:GN6": [
+  "utilisation exceptionnelle d'un local",
+  "organiser une manifestation dans un local prévu pour autre chose",
+  "demande d'utilisation exceptionnelle et délai",
+  "changement temporaire d'affectation"
+ ],
+ "ERP:GN7": [
+  "un ERP situé dans un immeuble de grande hauteur",
+  "quelles règles pour un commerce au pied d'un IGH"
+ ],
+ "ERP:GN8": [
+  "évacuation des personnes en situation de handicap",
+  "principe d'évacuation différée et espace d'attente sécurisé",
+  "comment évacuer une personne qui ne peut pas descendre un escalier"
+ ],
+ "ERP:GN9": [
+  "aménager un ERP dans un bâtiment existant",
+  "quelles règles quand on crée un ERP dans des locaux existants"
+ ],
+ "ERP:GN10": [
+  "le règlement s'applique-t-il aux établissements existants",
+  "non-rétroactivité des règles de sécurité",
+  "faut-il mettre à niveau un établissement ancien"
+ ],
+ "ERP:GN11": [
+  "comment motiver des prescriptions",
+  "notification des décisions de la commission"
+ ],
+ "ERP:GN12": [
+  "comment justifier le classement au feu d'un matériau",
+  "quels procès-verbaux fournir en commission",
+  "preuve du comportement au feu des matériaux"
+ ],
+ "ERP:GN13": [
+  "travaux pendant la présence du public",
+  "peut-on faire des travaux dangereux en exploitation"
+ ],
+ "ERP:GN14": [
+  "conformité aux normes et essais de laboratoire",
+  "quelle norme s'applique à un produit étranger"
+ ],
+ "ERP:GN15": [
+  "quelles règles pour une structure provisoire et démontable",
+  "tribune ou scène démontable dans un ERP",
+  "arrêté du 25 juillet 2022 structures provisoires"
+ ],
+ "ERP:GE1": [
+  "à quels établissements s'applique le livre II",
+  "champ d'application des dispositions générales"
+ ],
+ "ERP:GE2": [
+  "que doit contenir le dossier de sécurité",
+  "quelles pièces fournir pour un permis de construire ERP",
+  "dossier à déposer en commission de sécurité",
+  "notice de sécurité contenu"
+ ],
+ "ERP:GE3": [
+  "visite de réception avant ouverture",
+  "comment demander l'autorisation d'ouverture",
+  "que fait la commission avant l'ouverture au public",
+  "délai de la demande d'ouverture"
+ ],
+ "ERP:GE4": [
+  "périodicité des visites de la commission de sécurité",
+  "tous les combien un ERP est-il visité",
+  "fréquence des visites périodiques par type et catégorie",
+  "quand aura lieu la prochaine visite périodique"
+ ],
+ "ERP:GE5": [
+  "avis relatif au contrôle de la sécurité à afficher",
+  "quel panneau afficher près de l'entrée"
+ ],
+ "ERP:GE6": [
+  "qui réalise les vérifications techniques",
+  "organisme agréé ou technicien compétent",
+  "quelles vérifications techniques avant ouverture d'un ERP"
+ ],
+ "ERP:GE7": [
+  "quand les vérifications doivent-elles être faites par un organisme agréé",
+  "conditions d'application des vérifications techniques",
+  "organisme agréé obligatoire ou non"
+ ],
+ "ERP:GE8": [
+  "quels types de vérifications techniques existent",
+  "vérifications à l'occasion de travaux, périodiques, sur demande"
+ ],
+ "ERP:GE9": [
+  "comment doit être rédigé un rapport de vérification",
+  "contenu du rapport de vérifications techniques réglementaires"
+ ],
+ "ERP:GE10": [
+  "obligations du technicien compétent",
+  "quand un technicien compétent peut-il vérifier au lieu d'un organisme agréé"
+ ],
+ "ERP:CO1": [
+  "comment doit être desservi un bâtiment recevant du public",
+  "quelle distribution intérieure choisir : cloisonnement, secteurs ou compartiments",
+  "principes de conception et de desserte d'un ERP"
+ ],
+ "ERP:CO2": [
+  "caractéristiques d'une voie engins",
+  "largeur hauteur et force portante de la voie engins",
+  "qu'est-ce qu'un espace libre",
+  "voie échelle quelles dimensions"
+ ],
+ "ERP:CO3": [
+  "qu'est-ce qu'une façade accessible",
+  "caractéristiques des baies accessibles aux secours",
+  "dimensions des baies pompiers"
+ ],
+ "ERP:CO4": [
+  "combien de façades accessibles faut-il",
+  "nombre de façades accessibles selon l'effectif et la catégorie"
+ ],
+ "ERP:CO5": [
+  "dans quel cas la distribution par secteurs est-elle possible",
+  "espaces libres exigés pour la desserte"
+ ],
+ "ERP:CO6": [
+  "pourquoi isoler un ERP des tiers",
+  "objet de l'isolement par rapport aux tiers"
+ ],
+ "ERP:CO7": [
+  "isolement latéral avec un tiers contigu",
+  "quel degré coupe-feu entre un ERP et un tiers",
+  "mur séparatif avec le voisin"
+ ],
+ "ERP:CO8": [
+  "isolement par rapport à un bâtiment en vis-à-vis",
+  "quelle distance entre deux façades en vis-à-vis"
+ ],
+ "ERP:CO9": [
+  "isolement entre un ERP et un tiers superposés",
+  "plancher séparatif entre un commerce et des logements au-dessus"
+ ],
+ "ERP:CO10": [
+  "franchissement d'une paroi d'isolement",
+  "peut-on percer un mur séparatif avec un tiers",
+  "sas entre un ERP et un tiers"
+ ],
+ "ERP:CO11": [
+  "qu'appelle-t-on structure et élément principal de structure",
+  "définitions de la stabilité au feu"
+ ],
+ "ERP:CO12": [
+  "quelle stabilité au feu exigée selon la hauteur",
+  "degré coupe-feu des planchers",
+  "tableau de résistance au feu des structures"
+ ],
+ "ERP:CO13": [
+  "cas particuliers de résistance au feu des éléments de structure",
+  "structure d'un volume unique ou d'une toiture"
+ ],
+ "ERP:CO14": [
+  "stabilité au feu d'un bâtiment de plain-pied",
+  "ERP en rez-de-chaussée faut-il de la stabilité au feu"
+ ],
+ "ERP:CO15": [
+  "bâtiment à trois niveaux au plus et stabilité au feu",
+  "exonération de résistance au feu petits bâtiments"
+ ],
+ "ERP:CO16": [
+  "protection de la couverture contre un feu extérieur",
+  "objet des règles sur les couvertures"
+ ],
+ "ERP:CO17": [
+  "quelle couverture selon la distance au bâtiment voisin",
+  "classement de la toiture selon l'éloignement"
+ ],
+ "ERP:CO18": [
+  "éclairement en toiture et lanterneaux",
+  "cas particuliers de protection de la couverture"
+ ],
+ "ERP:CO19": [
+  "objet des règles de façade",
+  "empêcher la propagation du feu par la façade"
+ ],
+ "ERP:CO20": [
+  "réaction au feu des revêtements de façade",
+  "classement des composants de façade et des isolants"
+ ],
+ "ERP:CO21": [
+  "règle du C + D",
+  "propagation verticale du feu par les façades à baies",
+  "comment calculer C + D",
+  "masse combustible mobilisable"
+ ],
+ "ERP:CO22": [
+  "façade sans baie quelles exigences",
+  "propagation verticale sur une façade aveugle"
+ ],
+ "ERP:CO23": [
+  "objet du cloisonnement intérieur",
+  "limiter la propagation dans le bâtiment"
+ ],
+ "ERP:CO24": [
+  "degré coupe-feu des cloisons et des portes",
+  "caractéristiques du cloisonnement traditionnel",
+  "parois et portes entre locaux et dégagements"
+ ],
+ "ERP:CO25": [
+  "qu'est-ce qu'un compartiment",
+  "surface et exigences d'un compartiment",
+  "distribution par compartiments"
+ ],
+ "ERP:CO26": [
+  "recoupement des vides et des combles",
+  "faux plafonds et vides techniques recoupement"
+ ],
+ "ERP:CO27": [
+  "classement des locaux selon le risque",
+  "qu'est-ce qu'un local à risques courants, moyens, importants"
+ ],
+ "ERP:CO28": [
+  "exigences des locaux à risques importants",
+  "quel coupe-feu pour un local à risques importants",
+  "liste des locaux à risques particuliers"
+ ],
+ "ERP:CO29": [
+  "locaux à risques courants et logement de fonction",
+  "logement du personnel dans un ERP"
+ ],
+ "ERP:CO30": [
+  "objet des règles sur les conduits et gaines",
+  "propagation par les conduits"
+ ],
+ "ERP:CO31": [
+  "conduit traversant un local à risques courants ou moyens",
+  "clapet coupe-feu à la traversée d'une paroi",
+  "gaine technique et degré coupe-feu"
+ ],
+ "ERP:CO32": [
+  "conduit traversant un local à risques importants",
+  "traversée d'une chaufferie par une gaine"
+ ],
+ "ERP:CO33": [
+  "vide-ordures et monte-charge exigences",
+  "gaine de vide-ordures coupe-feu"
+ ],
+ "ERP:CO34": [
+  "qu'appelle-t-on un dégagement",
+  "définitions : sortie, escalier, circulation, dégagement accessoire"
+ ],
+ "ERP:CO35": [
+  "principes de conception des dégagements",
+  "comment concevoir les dégagements d'un établissement",
+  "cul-de-sac autorisé ou non"
+ ],
+ "ERP:CO36": [
+  "qu'est-ce qu'une unité de passage",
+  "largeur d'une unité de passage",
+  "largeur minimale d'un dégagement",
+  "une, deux ou trois unités de passage quelle largeur"
+ ],
+ "ERP:CO37": [
+  "saillies et dépôts dans les dégagements",
+  "peut-on réduire la largeur d'un dégagement"
+ ],
+ "ERP:CO38": [
+  "combien de dégagements et quelle largeur selon l'effectif",
+  "calcul des dégagements",
+  "tableau nombre de sorties et unités de passage",
+  "combien de sorties pour tel effectif"
+ ],
+ "ERP:CO39": [
+  "dégagements d'un local en sous-sol",
+  "calcul des dégagements en sous-sol et profondeur"
+ ],
+ "ERP:CO40": [
+  "enfouissement maximal d'un établissement",
+  "jusqu'à quelle profondeur peut-on recevoir du public"
+ ],
+ "ERP:CO41": [
+  "dégagement accessoire et dégagement supplémentaire",
+  "quand imposer un dégagement accessoire"
+ ],
+ "ERP:CO42": [
+  "balisage des dégagements",
+  "signalisation des sorties et des cheminements"
+ ],
+ "ERP:CO43": [
+  "répartition des sorties et distance maximale à parcourir",
+  "distance à parcourir pour atteindre une sortie au rez-de-chaussée",
+  "sorties opposées et distance entre elles"
+ ],
+ "ERP:CO44": [
+  "caractéristiques des blocs-portes",
+  "largeur d'une porte et hauteur de passage"
+ ],
+ "ERP:CO45": [
+  "sens d'ouverture des portes",
+  "à partir de quel effectif une porte doit-elle ouvrir vers l'extérieur",
+  "manœuvre des portes"
+ ],
+ "ERP:CO46": [
+  "portes des sorties de secours manœuvre",
+  "verrouillage des issues de secours",
+  "porte de secours fermée à clé"
+ ],
+ "ERP:CO47": [
+  "portes à fermeture automatique",
+  "dispositif de retenue des portes coupe-feu"
+ ],
+ "ERP:CO48": [
+  "portes à tambour, portes coulissantes, portes automatiques",
+  "une porte automatique compte-t-elle comme sortie"
+ ],
+ "ERP:CO49": [
+  "répartition des escaliers et distance à parcourir en étage",
+  "distance maximale pour atteindre un escalier",
+  "distance à parcourir en étage ou en sous-sol"
+ ],
+ "ERP:CO50": [
+  "conception des escaliers",
+  "continuité d'un escalier jusqu'à la sortie"
+ ],
+ "ERP:CO51": [
+  "sécurité d'utilisation des escaliers",
+  "marches, contremarches et main courante"
+ ],
+ "ERP:CO52": [
+  "quand faut-il protéger un escalier",
+  "escalier encloisonné ou à l'air libre, dans quel cas",
+  "escalier non protégé admis"
+ ],
+ "ERP:CO53": [
+  "caractéristiques d'un escalier encloisonné",
+  "degré coupe-feu de la cage d'escalier et de ses portes",
+  "désenfumage de la cage encloisonnée"
+ ],
+ "ERP:CO54": [
+  "escalier à l'air libre caractéristiques",
+  "surface d'ouverture d'un escalier à l'air libre"
+ ],
+ "ERP:CO55": [
+  "escaliers droits dimensions",
+  "hauteur des marches et giron"
+ ],
+ "ERP:CO56": [
+  "escaliers tournants balancement",
+  "giron d'un escalier tournant"
+ ],
+ "ERP:CO57": [
+  "solutions équivalentes à un espace d'attente sécurisé",
+  "palier d'escalier tenant lieu d'espace d'attente"
+ ],
+ "ERP:CO58": [
+  "où peut-on aménager un espace d'attente sécurisé",
+  "emplacement des espaces d'attente"
+ ],
+ "ERP:CO59": [
+  "caractéristiques d'un espace d'attente sécurisé",
+  "dimensions et équipements d'un espace d'attente",
+  "combien de places dans un espace d'attente"
+ ],
+ "ERP:CO60": [
+  "dans quels cas peut-on se passer d'espace d'attente sécurisé",
+  "exonération d'espace d'attente"
+ ],
+ "ERP:CO61": [
+  "tribunes fixes ou télescopiques",
+  "règles applicables à une tribune"
+ ],
+ "ERP:MS1": [
+  "quels sont les moyens de secours exigés",
+  "liste des moyens de secours d'un ERP"
+ ],
+ "ERP:MS3": [
+  "quels documents fournir sur les moyens de secours",
+  "pièces à joindre pour les moyens de secours"
+ ],
+ "ERP:MS4": [
+  "quels moyens d'extinction peut-on imposer",
+  "choix entre RIA, extincteurs, colonnes, extinction automatique"
+ ],
+ "ERP:MS5": [
+  "quand faut-il des points d'eau propres à l'établissement",
+  "prises d'eau publiques insuffisantes que faire"
+ ],
+ "ERP:MS6": [
+  "comment déterminer les besoins en eau d'un ERP",
+  "quel débit et quel volume pour la défense incendie d'un établissement"
+ ],
+ "ERP:MS7": [
+  "accessibilité des points d'eau",
+  "où implanter un point d'eau pour les secours"
+ ],
+ "ERP:MS8": [
+  "canalisations alimentant les moyens de secours",
+  "dispositions générales des canalisations d'incendie"
+ ],
+ "ERP:MS9": [
+  "protection des canalisations d'incendie contre le gel et le feu"
+ ],
+ "ERP:MS11": [
+  "vannes de barrage des canalisations d'incendie"
+ ],
+ "ERP:MS12": [
+  "mesure de la pression des canalisations d'incendie"
+ ],
+ "ERP:MS13": [
+  "raccords d'alimentation pour les engins des sapeurs-pompiers"
+ ],
+ "ERP:MS14": [
+  "caractéristiques des robinets d'incendie armés",
+  "quel diamètre de RIA installer"
+ ],
+ "ERP:MS15": [
+  "où placer les robinets d'incendie armés",
+  "emplacement des RIA dans l'établissement"
+ ],
+ "ERP:MS16": [
+  "alimentation des robinets d'incendie armés",
+  "faut-il une alimentation en double pour les RIA"
+ ],
+ "ERP:MS17": [
+  "pression et débit exigés aux robinets d'incendie armés"
+ ],
+ "ERP:MS18": [
+  "quand faut-il une colonne sèche",
+  "à partir de quelle hauteur une colonne sèche est-elle exigée"
+ ],
+ "ERP:MS19": [
+  "où placer le raccord d'alimentation d'une colonne sèche",
+  "distance du raccord d'alimentation à la voie"
+ ],
+ "ERP:MS20": [
+  "où placer les prises d'incendie d'une colonne sèche"
+ ],
+ "ERP:MS21": [
+  "vidange et purge d'air d'une colonne sèche"
+ ],
+ "ERP:MS22": [
+  "quand une colonne en charge est-elle imposée",
+  "colonne humide dans quel cas"
+ ],
+ "ERP:MS23": [
+  "alimentation d'une colonne en charge",
+  "réservoir et surpresseur d'une colonne humide"
+ ],
+ "ERP:MS24": [
+  "réalimentation d'une colonne en charge"
+ ],
+ "ERP:MS25": [
+  "quand faut-il un système d'extinction automatique de type sprinkleur",
+  "sprinkleur obligatoire dans quels cas"
+ ],
+ "ERP:MS28": [
+  "sources d'eau et pompes d'un système sprinkleur"
+ ],
+ "ERP:MS30": [
+  "autres installations d'extinction automatique",
+  "extinction automatique à gaz ou à mousse"
+ ],
+ "ERP:MS35": [
+  "à quoi sert un rideau d'eau",
+  "rideau d'eau pour obtenir un degré coupe-feu"
+ ],
+ "ERP:MS38": [
+  "quels extincteurs faut-il et combien",
+  "nombre d'extincteurs par surface",
+  "un extincteur pour 200 m²"
+ ],
+ "ERP:MS39": [
+  "où répartir les extincteurs",
+  "emplacement et hauteur des extincteurs"
+ ],
+ "ERP:MS40": [
+  "moyens divers : couvertures, seaux, sable"
+ ],
+ "ERP:MS41": [
+  "plan de l'établissement à afficher",
+  "plan d'intervention et plan schématique"
+ ],
+ "ERP:MS42": [
+  "moyens pour faciliter l'action des sapeurs-pompiers",
+  "tours d'incendie, trémies d'attaque, colonnes"
+ ],
+ "ERP:MS43": [
+  "qu'est-ce qu'une tour d'incendie"
+ ],
+ "ERP:MS44": [
+  "dimensions d'une trémie d'attaque"
+ ],
+ "ERP:MS45": [
+  "quand faut-il un service de sécurité incendie",
+  "service de sécurité incendie obligatoire"
+ ],
+ "ERP:MS46": [
+  "composition et missions du service de sécurité incendie",
+  "combien d'agents de sécurité incendie",
+  "rondes et missions du service de sécurité"
+ ],
+ "ERP:MS47": [
+  "consignes de sécurité à afficher",
+  "contenu des consignes d'incendie"
+ ],
+ "ERP:MS48": [
+  "qualification SSIAP du personnel de sécurité incendie",
+  "formation exigée des agents de sécurité incendie",
+  "SSIAP 1 2 ou 3 quand"
+ ],
+ "ERP:MS49": [
+  "service de sécurité assuré par des sapeurs-pompiers"
+ ],
+ "ERP:MS50": [
+  "quand faut-il un poste de sécurité",
+  "caractéristiques du poste de sécurité incendie"
+ ],
+ "ERP:MS51": [
+  "exercices d'évacuation et d'instruction du personnel",
+  "tous les combien faire un exercice"
+ ],
+ "ERP:MS52": [
+  "présence de l'exploitant pendant l'ouverture au public"
+ ],
+ "ERP:MS53": [
+  "quelles sont les catégories de système de sécurité incendie",
+  "SSI de catégorie A B C D ou E",
+  "qu'est-ce qu'un SSI et que fait-il"
+ ],
+ "ERP:MS54": [
+  "zone de détection, zone de mise en sécurité, zone de diffusion d'alarme",
+  "que veut dire ZD ZS ZA",
+  "terminologie des zones du SSI"
+ ],
+ "ERP:MS55": [
+  "comment découper l'établissement en zones",
+  "règle d'emboîtement des zones du SSI",
+  "qui propose le découpage en zones"
+ ],
+ "ERP:MS56": [
+  "quand faut-il une détection automatique d'incendie",
+  "détection généralisée ou partielle"
+ ],
+ "ERP:MS57": [
+  "contraintes liées au système de détection incendie",
+  "choix et implantation des détecteurs"
+ ],
+ "ERP:MS58": [
+  "obligations de l'installateur et de l'exploitant d'une détection"
+ ],
+ "ERP:MS59": [
+  "qu'est-ce qu'un système de mise en sécurité incendie",
+  "CMSI et DAS définitions"
+ ],
+ "ERP:MS60": [
+  "automatismes de mise en sécurité",
+  "quels asservissements commande la détection"
+ ],
+ "ERP:MS61": [
+  "alarme générale, alarme restreinte, alarme générale sélective",
+  "différence entre alarme générale et alarme restreinte"
+ ],
+ "ERP:MS62": [
+  "types d'équipement d'alarme 1, 2a, 2b, 3 et 4",
+  "classement des équipements d'alarme",
+  "peut-on temporiser avec un type 3"
+ ],
+ "ERP:MS63": [
+  "alarme générale sélective dans quels établissements"
+ ],
+ "ERP:MS64": [
+  "comment diffuser l'alarme générale",
+  "alarme par bâtiment ou par zone"
+ ],
+ "ERP:MS65": [
+  "où placer les déclencheurs manuels",
+  "hauteur et emplacement des déclencheurs manuels"
+ ],
+ "ERP:MS66": [
+  "temporisation de l'alarme générale",
+  "cinq minutes de temporisation maximum",
+  "règles des équipements d'alarme de type 1 et 2"
+ ],
+ "ERP:MS67": [
+  "conditions d'exploitation de l'équipement d'alarme"
+ ],
+ "ERP:MS68": [
+  "entretien du système de sécurité incendie",
+  "contrat d'entretien du SSI"
+ ],
+ "ERP:MS69": [
+  "consignes d'exploitation du SSI",
+  "formation du personnel au SSI"
+ ],
+ "ERP:MS70": [
+  "qu'est-ce que l'alerte",
+  "comment alerter les secours depuis l'établissement",
+  "ligne téléphonique d'alerte"
+ ],
+ "ERP:MS71": [
+  "communications radioélectriques des services de secours",
+  "relais radio pour les pompiers dans l'établissement"
+ ],
+ "ERP:MS72": [
+  "entretien et signalisation des moyens de secours"
+ ],
+ "ERP:MS73": [
+  "vérifications techniques des moyens de secours",
+  "vérification avant mise en service et périodique"
+ ],
+ "ERP:MS74": [
+  "contrôles lors des visites périodiques"
+ ],
+ "ERP:MS75": [
+  "obligations de l'exploitant sur les moyens de secours",
+  "registre de sécurité et rapports à produire"
+ ],
+ "ERP:DF1": [
+  "à quoi sert le désenfumage",
+  "objet du désenfumage"
+ ],
+ "ERP:DF2": [
+  "documents à fournir sur le désenfumage",
+  "note de calcul de désenfumage"
+ ],
+ "ERP:DF3": [
+  "désenfumage naturel ou mécanique",
+  "principes de désenfumage",
+  "balayage, hiérarchie des pressions, débits"
+ ],
+ "ERP:DF4": [
+  "dans quels établissements le désenfumage est-il exigé",
+  "application des règles de désenfumage"
+ ],
+ "ERP:DF5": [
+  "désenfumage des escaliers",
+  "faut-il désenfumer une cage d'escalier encloisonnée",
+  "ouvrant de 1 m² en partie haute de l'escalier"
+ ],
+ "ERP:DF6": [
+  "désenfumage des circulations horizontales",
+  "quand désenfumer une circulation encloisonnée",
+  "désenfumage d'un hall"
+ ],
+ "ERP:DF7": [
+  "désenfumage des locaux",
+  "à partir de quelle surface désenfumer un local",
+  "local de plus de 300 m² désenfumage"
+ ],
+ "ERP:DF8": [
+  "désenfumage des compartiments"
+ ],
+ "ERP:DF9": [
+  "entretien et exploitation des installations de désenfumage"
+ ],
+ "ERP:DF10": [
+  "vérifications techniques du désenfumage"
+ ],
+ "ERP:AM1": [
+  "règles générales de réaction au feu des aménagements",
+  "pourquoi limiter la réaction au feu des aménagements"
+ ],
+ "ERP:AM2": [
+  "de quoi dépend la réaction au feu d'une paroi",
+  "produits et matériaux de parois"
+ ],
+ "ERP:AM3": [
+  "réaction au feu des parois d'un escalier protégé",
+  "classement exigé dans les dégagements protégés",
+  "quels matériaux dans une cage d'escalier"
+ ],
+ "ERP:AM4": [
+  "classement de réaction au feu des parois verticales des locaux",
+  "quelle catégorie M pour les murs d'un local",
+  "revêtements muraux dans les dégagements non protégés"
+ ],
+ "ERP:AM5": [
+  "réaction au feu des plafonds",
+  "quel classement pour un plafond suspendu"
+ ],
+ "ERP:AM6": [
+  "parties transparentes incorporées dans un plafond suspendu"
+ ],
+ "ERP:AM7": [
+  "réaction au feu des revêtements de sol",
+  "quelle catégorie pour une moquette"
+ ],
+ "ERP:AM8": [
+  "réaction au feu des produits d'isolation",
+  "isolant thermique ou acoustique quel classement"
+ ],
+ "ERP:AM9": [
+  "revêtements muraux tendus et décoration en relief"
+ ],
+ "ERP:AM10": [
+  "éléments de décoration flottants",
+  "guirlandes et objets légers de décoration",
+  "limite de 20 % de la surface"
+ ],
+ "ERP:AM11": [
+  "tentures et rideaux en travers d'un dégagement",
+  "peut-on mettre un rideau devant une issue"
+ ],
+ "ERP:AM12": [
+  "tentures et rideaux dans les locaux"
+ ],
+ "ERP:AM13": [
+  "rideaux de scène et d'estrade"
+ ],
+ "ERP:AM14": [
+  "cloisons coulissantes ou repliables"
+ ],
+ "ERP:AM15": [
+  "principe général du mobilier et des agencements"
+ ],
+ "ERP:AM16": [
+  "gros mobilier et agencement principal",
+  "réaction au feu des comptoirs, rayonnages, stands"
+ ],
+ "ERP:AM17": [
+  "planchers légers surélevés",
+  "plancher technique recevant du public"
+ ],
+ "ERP:AM18": [
+  "rangées de sièges règles",
+  "combien de sièges par rangée",
+  "sièges à fixer au sol"
+ ],
+ "ERP:AM19": [
+  "arbres de Noël et décorations florales",
+  "sapin de Noël dans un ERP"
+ ],
+ "ERP:AM20": [
+  "appareils fonctionnant à l'éthanol",
+  "cheminée à l'éthanol dans un ERP"
+ ],
+ "ERP:EC1": [
+  "objectifs de l'éclairage dans un ERP"
+ ],
+ "ERP:EC2": [
+  "éclairage normal et éclairage de sécurité règles générales"
+ ],
+ "ERP:EC3": [
+  "définitions des éclairages",
+  "différence entre éclairage normal, de remplacement et de sécurité"
+ ],
+ "ERP:EC4": [
+  "documents à fournir sur l'éclairage"
+ ],
+ "ERP:EC5": [
+  "appareils et luminaires d'éclairage",
+  "fixation et conformité des luminaires"
+ ],
+ "ERP:EC6": [
+  "conception et installation de l'éclairage normal",
+  "panne d'éclairage normal que se passe-t-il"
+ ],
+ "ERP:EC7": [
+  "conception générale de l'éclairage de sécurité",
+  "état de veille de l'éclairage de sécurité"
+ ],
+ "ERP:EC8": [
+  "fonctions de l'éclairage de sécurité",
+  "éclairage d'évacuation et éclairage d'ambiance",
+  "à quoi sert l'éclairage de sécurité"
+ ],
+ "ERP:EC9": [
+  "éclairage d'évacuation",
+  "balisage lumineux des cheminements et des sorties",
+  "tous les combien un bloc d'évacuation"
+ ],
+ "ERP:EC10": [
+  "éclairage d'ambiance ou anti-panique",
+  "quand faut-il un éclairage d'ambiance",
+  "5 lumens par mètre carré"
+ ],
+ "ERP:EC11": [
+  "éclairage de sécurité à source centralisée"
+ ],
+ "ERP:EC12": [
+  "éclairage de sécurité par blocs autonomes",
+  "BAES quelles règles",
+  "alimentation des blocs autonomes"
+ ],
+ "ERP:EC13": [
+  "maintenance et entretien de l'éclairage de sécurité"
+ ],
+ "ERP:EC14": [
+  "exploitation de l'éclairage de sécurité",
+  "mise à l'état de repos"
+ ],
+ "ERP:EC15": [
+  "vérifications des installations d'éclairage"
+ ],
+ "ERP:PE1": [
+  "quels textes s'appliquent en 5e catégorie",
+  "objet du livre III"
+ ],
+ "ERP:PE2": [
+  "quels établissements sont de 5e catégorie",
+  "seuils d'assujettissement de la 5e catégorie",
+  "à partir de quel effectif on passe en 4e catégorie"
+ ],
+ "ERP:PE3": [
+  "comment calculer l'effectif en 5e catégorie"
+ ],
+ "ERP:PE4": [
+  "vérifications techniques en 5e catégorie",
+  "qui vérifie les installations d'un petit établissement"
+ ],
+ "ERP:PE5": [
+  "structures, patios et puits de lumière en 5e catégorie",
+  "stabilité au feu en 5e catégorie"
+ ],
+ "ERP:PE6": [
+  "isolement d'un établissement de 5e catégorie",
+  "parc de stationnement et 5e catégorie",
+  "isolement avec les tiers en petit établissement"
+ ],
+ "ERP:PE7": [
+  "accès des secours en 5e catégorie"
+ ],
+ "ERP:PE8": [
+  "enfouissement en 5e catégorie"
+ ],
+ "ERP:PE9": [
+  "locaux à risques particuliers en 5e catégorie",
+  "quel isolement pour une chaufferie en 5e catégorie"
+ ],
+ "ERP:PE10": [
+  "stockage d'hydrocarbures en 5e catégorie",
+  "bouteilles de gaz en petit établissement"
+ ],
+ "ERP:PE11": [
+  "dégagements d'un établissement de 5e catégorie",
+  "combien de sorties en 5e catégorie",
+  "largeur des dégagements en petit établissement"
+ ],
+ "ERP:PE12": [
+  "conduits et gaines en 5e catégorie"
+ ],
+ "ERP:PE13": [
+  "réaction au feu des matériaux en 5e catégorie",
+  "aménagements intérieurs en petit établissement"
+ ],
+ "ERP:PE14": [
+  "désenfumage en 5e catégorie",
+  "salle de plus de 300 m² en 5e catégorie"
+ ],
+ "ERP:PE15": [
+  "installations de cuisson en 5e catégorie règles générales"
+ ],
+ "ERP:PE16": [
+  "grande cuisine en 5e catégorie"
+ ],
+ "ERP:PE17": [
+  "office de remise en température"
+ ],
+ "ERP:PE18": [
+  "îlot de cuisson dans une salle",
+  "cuisson à la vue du public"
+ ],
+ "ERP:PE19": [
+  "appareils de cuisson dans les locaux accessibles au public"
+ ],
+ "ERP:PE20": [
+  "installations de chauffage en 5e catégorie"
+ ],
+ "ERP:PE21": [
+  "appareils à combustion en 5e catégorie",
+  "chaudière dans un petit établissement"
+ ],
+ "ERP:PE22": [
+  "circuits aérauliques et chauffage par air chaud en 5e catégorie"
+ ],
+ "ERP:PE23": [
+  "ventilation mécanique contrôlée en 5e catégorie",
+  "VMC d'un petit établissement"
+ ],
+ "ERP:PE24": [
+  "installations électriques et éclairage en 5e catégorie"
+ ],
+ "ERP:PE25": [
+  "escaliers mécaniques et trottoirs roulants en 5e catégorie"
+ ],
+ "ERP:PE26": [
+  "moyens de secours en 5e catégorie",
+  "combien d'extincteurs en 5e catégorie"
+ ],
+ "ERP:PE27": [
+  "alarme et alerte en 5e catégorie",
+  "quel équipement d'alarme en petit établissement",
+  "consignes en 5e catégorie"
+ ],
+ "ERP:PE28": [
+  "locaux à sommeil en 5e catégorie structures",
+  "aggravation pour les établissements avec hébergement"
+ ],
+ "ERP:PE29": [
+  "cloisonnement des chambres en 5e catégorie",
+  "quel coupe-feu entre les chambres d'un petit hôtel"
+ ],
+ "ERP:PE30": [
+  "couloirs desservant des chambres",
+  "distance entre une chambre et l'escalier",
+  "cul-de-sac dans un établissement à sommeil"
+ ],
+ "ERP:PE31": [
+  "cheminée à foyer ouvert dans un établissement à sommeil"
+ ],
+ "ERP:PE32": [
+  "détection automatique et alarme dans les locaux à sommeil",
+  "détecteurs dans les chambres d'un petit hôtel"
+ ],
+ "ERP:PE33": [
+  "registre de sécurité et consignes en locaux à sommeil"
+ ],
+ "ERP:PE34": [
+  "signalisation dans un établissement à sommeil"
+ ],
+ "ERP:PE35": [
+  "affichage du plan dans les chambres"
+ ],
+ "ERP:PE36": [
+  "éclairage de sécurité en locaux à sommeil"
+ ],
+ "ERP:PE37": [
+  "contrôle des établissements de 5e catégorie avec locaux à sommeil",
+  "la commission visite-t-elle les petits hôtels"
+ ],
+ "ERP:CTS1": [
+  "quels établissements relèvent du type CTS",
+  "chapiteau tente ou structure à partir de quel effectif"
+ ],
+ "ERP:CTS2": [
+  "calcul de l'effectif d'un chapiteau"
+ ],
+ "ERP:CTS3": [
+  "attestation de conformité d'un chapiteau",
+  "registre de sécurité et numéro d'identification CTS"
+ ],
+ "ERP:CTS5": [
+  "implantation d'un chapiteau",
+  "passage libre autour d'un chapiteau",
+  "voies d'accès à un chapiteau",
+  "point d'eau pour un chapiteau de plus de 700 personnes"
+ ],
+ "ERP:CTS6": [
+  "matières dangereuses et flammes dans un chapiteau",
+  "feu d'artifice sous un chapiteau"
+ ],
+ "ERP:CTS7": [
+  "résistance au vent et à la neige d'un chapiteau",
+  "doit-on évacuer un chapiteau par grand vent"
+ ],
+ "ERP:CTS8": [
+  "réaction au feu de la toile d'un chapiteau",
+  "enveloppe et ossature d'un chapiteau"
+ ],
+ "ERP:CTS10": [
+  "combien de sorties pour un chapiteau",
+  "largeur des sorties d'un chapiteau selon l'effectif",
+  "sorties d'un chapiteau de 600 personnes"
+ ],
+ "ERP:CTS11": [
+  "circulations à l'intérieur d'un chapiteau",
+  "distance maximale à parcourir sous un chapiteau",
+  "largeur des allées entre les sièges"
+ ],
+ "ERP:CTS12": [
+  "mobilier et sièges sous un chapiteau",
+  "combien de sièges par rangée dans un chapiteau"
+ ],
+ "ERP:CTS13": [
+  "décoration et velums sous un chapiteau"
+ ],
+ "ERP:CTS14": [
+  "gradins et planchers d'un chapiteau"
+ ],
+ "ERP:CTS39": [
+  "à quelle distance d'un bâtiment implanter un chapiteau",
+  "distance d'isolement d'une structure à implantation prolongée",
+  "4 mètres ou 8 mètres selon le risque"
+ ],
+ "ERP:CH5": [
+  "isolement d'une chaufferie",
+  "quel coupe-feu pour un local chaufferie",
+  "chaufferie règles d'implantation"
+ ],
+ "ERP:CH56": [
+  "conduits de fumée des appareils de chauffage"
+ ],
+ "ERP:CH57": [
+  "obligation de ramonage",
+  "entretien et ramonage des conduits de fumée et des appareils",
+  "tous les combien ramoner"
+ ],
+ "CDT:R4216-8": [
+  "largeur des dégagements au code du travail",
+  "nombre et largeur des dégagements selon l'effectif des travailleurs",
+  "combien de sorties dans un local de travail"
+ ],
+ "CDT:R4216-9": [
+  "dégagements supplémentaires au code du travail",
+  "locaux en sous-sol ou en étage dégagements"
+ ],
+ "CDT:R4216-7": [
+  "qu'est-ce qu'un dégagement au sens du code du travail"
+ ],
+ "CDT:R4216-5": [
+  "accès des secours aux bâtiments de travail",
+  "voies d'accès pour les engins de secours au code du travail"
+ ],
+ "CDT:R4216-2": [
+  "principes de conception des lieux de travail contre l'incendie"
+ ],
+ "CCH:R2225-1": [
+  "qu'est-ce qu'un point d'eau incendie",
+  "définition d'un PEI au code général des collectivités territoriales"
+ ],
+ "CCH:R2225-6": [
+  "règlement départemental de défense extérieure contre l'incendie",
+  "que contient le RDDECI"
+ ],
+ "CCH:R2225-7": [
+  "quel débit pour la défense extérieure contre l'incendie",
+  "besoins en eau et distance des points d'eau",
+  "DECI d'un lotissement ou d'une habitation"
+ ],
+ "CCH:L2225-1": [
+  "qui est responsable de la défense extérieure contre l'incendie",
+  "pouvoir de police du maire en matière de DECI"
+ ]
+}

@@ -212,6 +212,7 @@
       hist: parseJSON(r.Historique, []), fut: r.Version_a_venir || '', futHtml: r.Version_a_venir_HTML || '', futDate: gDate(r.Date_a_venir),
       futPar: parseJSON(r.A_venir_par, []), legitext: r.Texte_officiel || '', lien: r.Lien_Legifrance || '',
       tags: gList(r.Mots_cles), vec: r.Vecteur || '', derniere: gDate(r.Derniere_modif_texte), pages: r.Pages || '',
+      questions: r.Questions || '', questionsAgents: r.Questions_agents || '',
     })).filter((n) => n.etat !== 'ABROGE');
     nodes.forEach((n) => { if (!Array.isArray(n.hist)) n.hist = []; });
     nodes.sort((a, b) => a.ordre - b.ordre);
@@ -285,7 +286,7 @@
       const cm = (st.cmtBy.get(n.row) || []).map((c) => cmtPlain(c.texte)).join(' ');
       docs.push({
         key: n.id, vec: n.vec,
-        fields: { num: n.type === 'Article' ? n.num + ' ' + dispNum(n) : '', path: (n.chemin.split(' › ').slice(-3).join(' ')) + ' ' + n.titre, body: (n.texte || '') + ' ' + (n.fut || ''), extra: n.tags.join(' ') + ' ' + cm },
+        fields: { num: n.type === 'Article' ? n.num + ' ' + dispNum(n) : '', path: (n.chemin.split(' › ').slice(-3).join(' ')) + ' ' + n.titre, body: (n.texte || '') + ' ' + (n.fut || ''), qa: (n.questions || '') + ' . ' + (n.questionsAgents || ''), extra: n.tags.join(' ') + ' ' + cm },
       });
       st.idxRows.push(n);
     }
