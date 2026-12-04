@@ -843,12 +843,20 @@
   function illusArts(f) {
     return f.articles.map((a) => { const [dom, num] = a.split(':'); return st.nodes.find((n) => n.type === 'Article' && n.dom === dom && illusKey(dom, n.num) === a); }).filter(Boolean);
   }
+  /* Les planches restent repliées : à la lecture d'un texte, un grand schéma qui s'ouvre tout seul
+     coupe le fil. Un bandeau discret les annonce, l'image n'est chargée qu'à l'ouverture.
+     Réglage « Ouvrir les schémas d'emblée » dans les préférences pour qui veut l'inverse. */
   function figHTML(n) {
     const fs = illusOf(n); if (!fs.length) return '';
-    return `<div class="figs${fs.length > 1 ? ' multi' : ''}">${fs.map((f) => `<figure class="illus">
-      <button class="illus-img" data-page="${esc(illusSrc(f))}" title="Agrandir la planche « ${esc(f.titre)} »"><img loading="lazy" src="${esc(illusSrc(f))}" alt="Planche illustrée : ${esc(f.titre)}"></button>
-      <figcaption><b>${esc(f.titre)}</b> ${esc(f.legende || '')}<button class="linkish" data-focus="${n.id}" data-tab="cmt">${f.user ? 'Schéma ajouté par ' + esc(f.auteur || 'un agent') : 'Planche SDIS 33'}${f.fiche ? ' · fiche ' + esc(f.fiche) : ''}${f.ecarts && f.ecarts.length ? ' · ce qui a changé' : ''}</button></figcaption>
-    </figure>`).join('')}</div>`;
+    const ouvert = st.figsOuvertes ? ' open' : '';
+    const att = st.figsOuvertes ? 'src' : 'data-src';  // repliée : l'image n'est même pas téléchargée
+    return `<div class="figs${fs.length > 1 ? ' multi' : ''}">${fs.map((f) => `<details class="illus"${ouvert}>
+      <summary><span class="figpic" aria-hidden="true"></span><b>${esc(f.titre)}</b><span class="fignote">${f.user ? 'schéma d’un agent' : 'planche SDIS 33'}${f.fiche ? ' · fiche ' + esc(f.fiche) : ''}</span></summary>
+      <figure>
+        <button class="illus-img" data-page="${esc(illusSrc(f))}" title="Agrandir la planche « ${esc(f.titre)} »"><img loading="lazy" ${att}="${esc(illusSrc(f))}" alt="Planche illustrée : ${esc(f.titre)}"></button>
+        <figcaption>${esc(f.legende || '')}<button class="linkish" data-focus="${n.id}" data-tab="cmt">${f.user ? 'Schéma ajouté par ' + esc(f.auteur || 'un agent') : 'Planche SDIS 33'}${f.fiche ? ' · fiche ' + esc(f.fiche) : ''}${f.ecarts && f.ecarts.length ? ' · ce qui a changé' : ''}</button></figcaption>
+      </figure>
+    </details>`).join('')}</div>`;
   }
   function illusCardHTML(n) {
     return illusOf(n).map((f) => {
@@ -2324,6 +2332,14 @@
     store.set('volet-' + cote, cache);
   }
   const toggleVolet = (cote) => setVolet(cote, !$('#main').classList.contains('hide-' + cote));
+  st.figsOuvertes = !!store.get('figs-ouvertes', false);
+  // « toggle » ne remonte pas : on l'écoute à la capture pour charger l'image au dépliage
+  document.addEventListener('toggle', (ev) => {
+    const d = ev.target;
+    if (d.matches && d.matches('details.illus') && d.open) {
+      d.querySelectorAll('img[data-src]').forEach((im) => { im.src = im.dataset.src; im.removeAttribute('data-src'); });
+    }
+  }, true);
   setVolet('tree', !!store.get('volet-tree', false));
   setVolet('side', !!store.get('volet-side', false));
   $('#edgeTree').addEventListener('click', () => toggleVolet('tree'));
@@ -2379,6 +2395,7 @@
   $('#btnSettings').onclick = () => {
     const llm = store.get('llm', {});
     $('#optSem').checked = st.semOn; $('#optTheme').value = store.get('theme', '');
+    $('#optFigs').checked = !!st.figsOuvertes;
     $('#optUrl').value = llm.url || ''; $('#optModel').value = llm.model || ''; $('#optKey').value = llm.key || '';
     dlg.showModal();
   };
@@ -2386,6 +2403,8 @@
   $('#setSave').onclick = () => {
     store.set('llm', { url: $('#optUrl').value.trim(), model: $('#optModel').value.trim(), key: $('#optKey').value.trim() });
     const th = $('#optTheme').value; store.set('theme', th); applyTheme(th);
+    const figs = $('#optFigs').checked;
+    if (figs !== st.figsOuvertes) { st.figsOuvertes = figs; store.set('figs-ouvertes', figs); go(st.view, false); }
     const want = $('#optSem').checked; store.set('sem', want); dlg.close();
     if (want && !st.semOn) enableSemantic(); else if (!want) st.semOn = false;
   };

@@ -298,6 +298,15 @@ dialog input{border:1px solid var(--line);border-radius:6px;padding:7px;backgrou
 .figs{display:grid;gap:12px;margin:12px 0 4px}
 .figs.multi{grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}
 .illus{margin:0;border:1px solid var(--line);border-radius:var(--r2);background:var(--surface);overflow:hidden;max-width:760px}
+.illus>summary{display:flex;align-items:center;gap:8px;padding:7px 12px;cursor:pointer;font-size:13.5px;color:var(--ink);list-style:none;user-select:none}
+.illus>summary::-webkit-details-marker{display:none}
+.illus>summary:hover{background:color-mix(in srgb,var(--dom) 7%,var(--surface))}
+.illus>summary b{font-weight:600}
+.illus>summary .fignote{color:var(--muted);font-size:12.5px;margin-left:auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.illus>summary .figpic{flex:none;width:17px;height:14px;border:1.5px solid var(--dom);border-radius:2px;position:relative}
+.illus>summary .figpic::after{content:"";position:absolute;inset:auto 2px 2px 2px;height:5px;border-top:1.5px solid var(--dom);transform:skewX(-20deg)}
+.illus[open]>summary{border-bottom:1px solid var(--line)}
+.illus figure{margin:0}
 .illus-img{display:block;width:100%;border:0;padding:0;background:#fff;cursor:zoom-in}
 .illus-img img{display:block;width:100%;height:auto}
 .illus figcaption{font-size:13px;color:var(--muted);padding:8px 12px 10px;line-height:1.45;border-top:1px solid var(--line)}
@@ -687,6 +696,7 @@ table.dtab{min-width:860px}
   <h2 style="margin-top:0;font-size:18px">Réglages</h2>
   <p class="hint">La recherche sémantique fonctionne entièrement dans votre navigateur, sans clé API. Le premier lancement télécharge le modèle (environ 120 Mo), ensuite il reste en cache.</p>
   <label><span><input type="checkbox" id="optSem"> Activer la recherche sémantique locale</span></label>
+  <label><span><input type="checkbox" id="optFigs"> Ouvrir les schémas d'emblée (sinon un bandeau les annonce et vous les dépliez)</span></label>
   <label>Thème
     <select id="optTheme"><option value="">Automatique</option><option value="light">Clair</option><option value="dark">Sombre</option></select>
   </label>
