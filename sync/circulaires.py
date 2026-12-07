@@ -12,6 +12,9 @@ Usage :
   python3 sync/circulaires.py maj [--minutes 25] [--tout] [--seulement regex]
   python3 sync/circulaires.py fusionner data/reglementation.json
   python3 sync/circulaires.py liste [--rejets]
+
+Une circulaire absente de la base (avant 2009, jamais republiée) se dépose dans circulaires/ :
+le PDF, et sa fiche dans circulaires/catalogue.json.
 """
 import argparse
 import concurrent.futures as cf
@@ -22,6 +25,7 @@ import io
 import json
 import os
 import re
+import shutil
 import sys
 import tarfile
 import tempfile
@@ -165,6 +169,8 @@ def pertinente(c):
 
 
 def theme(c):
+    if c.get("theme"):
+        return c["theme"]
     s = sujet(c) or norm(c.get("titre"))
     for nom, p in THEMES:
         if p.search(s):
@@ -573,7 +579,8 @@ def noeuds(etat):
     circs.sort(key=lambda c: (c.get("signature") or c.get("depot") or ""), reverse=True)
     ordre = ORDRE0
     for c in circs:
-        sid, lien = f"DOC:circ-{c['id']}", f"https://www.legifrance.gouv.fr/circulaire/id/{c['id']}"
+        sid = f"DOC:circ-{c['id']}"
+        lien = c.get("lien") or f"https://www.legifrance.gouv.fr/circulaire/id/{c['id']}"
         annee = (c.get("signature") or c.get("depot") or "")[:4]
         titre = intitule(c)
         nota = " — ".join(x for x in [c.get("auteur"), f"NOR {c['nor']}" if c.get("nor") else "",
@@ -581,7 +588,9 @@ def noeuds(etat):
         pages = D.nettoie(c.get("pages") or [""])
         info = {"code": f"Circ. {annee}".strip(), "titre": titre, "categorie": theme(c),
                 "edition": c.get("signature") or c.get("depot"), "source": nota, "titres_courts": True, "figures": False}
-        if c.get("pages"):
+        if c.get("sections"):
+            info["sections"] = c["sections"]
+        elif c.get("pages"):
             titres = D.titres_numerotes(pages, True) or D.intertitres(pages)
             if len(titres) < 2:
                 info["sections"] = decoupage(pages)
@@ -663,10 +672,47 @@ def cmd_completer(args):
     print(f"circulaires : {len(gardes)} retenues, {sum(1 for c in gardes if c.get('pages'))} avec texte", file=sys.stderr)
 
 
+LOCALES = os.path.join(ROOT, "circulaires")
+
+
+def locales(dest=None):
+    """Circulaires fournies à la main : celles d'avant 2009 que la DILA n'a jamais republiées.
+    Un PDF dans circulaires/, sa fiche dans circulaires/catalogue.json. Le texte est lu ici même, et les
+    corrections du catalogue redressent la reconnaissance de caractères — sans quoi « R. 123-45 », lu
+    « RI23-45 », resterait introuvable par mots-clés."""
+    cat = os.path.join(LOCALES, "catalogue.json")
+    if not os.path.exists(cat):
+        return []
+    out = []
+    for nom, info in json.load(open(cat, encoding="utf-8")).items():
+        if nom.startswith("_"):
+            continue
+        pdf = os.path.join(LOCALES, nom)
+        if not os.path.exists(pdf):
+            print(f"circulaire locale annoncée mais absente : {nom}", file=sys.stderr)
+            continue
+        pages, _ = D.lire(pdf, info)
+        for a, b in info.get("corrections") or []:
+            pages = [p.replace(a, b) for p in pages]
+        c = {k: v for k, v in info.items() if k not in ("corrections", "colonnes", "ocr")}
+        c.setdefault("etat", "V")
+        c.setdefault("opposable", False)
+        c["pages"] = pages
+        c["lien"] = "documents/" + nom
+        if dest:
+            os.makedirs(dest, exist_ok=True)
+            shutil.copy(pdf, os.path.join(dest, nom))
+        out.append(c)
+    return out
+
+
 def cmd_fusionner(args):
     data = json.load(open(args.fichier, encoding="utf-8"))
     data = [n for n in data if not str(n.get("Identifiant", "")).startswith("DOC:circ-")]
-    ns = noeuds(charger())
+    etat = charger()
+    for c in locales(args.images):
+        etat["circ"][c["id"]] = c
+    ns = noeuds(etat)
     json.dump(data + ns, open(args.fichier, "w", encoding="utf-8"), ensure_ascii=False)
     textes = [n for n in ns if n["Type"] == "Texte"]
     print(f"circulaires : {len(textes)} circulaires, {sum(1 for n in ns if n['Type'] == 'Article')} fiches ajoutées",
@@ -692,6 +738,7 @@ if __name__ == "__main__":
     m.add_argument("--seulement", help="regex : ne lire que les archives dont l'adresse correspond")
     f = sp.add_parser("fusionner")
     f.add_argument("fichier")
+    f.add_argument("--images", help="dossier où copier les PDF des circulaires fournies à la main")
     co = sp.add_parser("completer")
     co.add_argument("--minutes", type=float, default=120)
     li = sp.add_parser("liste")

@@ -83,7 +83,7 @@ jobs:
         timeout-minutes: 20
 
       - name: Ajouter les circulaires et instructions « sécurité incendie »
-        run: python -I sync/circulaires.py fusionner data/reglementation.json
+        run: python -I sync/circulaires.py fusionner data/reglementation.json --images widget/documents
 
       - name: Associer aux articles les questions auxquelles ils répondent
         run: |
