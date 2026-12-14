@@ -99,11 +99,52 @@
     { cls: 'par', rx: /^(§\s*\d{1,2}(?:\s*(?:er|bis|ter))?\s*[.)]?)(\s+|$)/i },
     { cls: 'let', rx: /^([a-z]\s*[).])(\s+)/ },
     { cls: 'num', rx: /^(\d{1,2}\s*°(?:\s*[a-z])?\s*[).]?)(\s+)/i },
+    // numérotation décimale des instructions techniques et des guides : la profondeur est écrite
+    { cls: 'dec', rx: /^(\d{1,2}(?:\.\d{1,2}){1,3}\.?)(\s+)/ },
     { cls: 'num', rx: /^(\d{1,2}\s*[).])(\s+)/ },
-    { cls: 'tir', rx: /^([-–—•*])(\s+)/ },
+    // Légifrance emploie la barre horizontale U+2015 pour ses tirets d'énumération, pas le cadratin
+    { cls: 'tir', rx: /^([-‒–—―−•*])(\s+)/ },
   ];
 
+  /* Légifrance livre deux mises en forme selon les textes : un <p> par alinéa, ou un seul bloc où les
+     alinéas sont séparés par des <br>. La seconde ne laissait rien à structurer — d'où des articles
+     entiers, CO 1 par exemple, qui restaient en bloc. On ramène tout à la première. */
+  const BLOCS = new Set(['P', 'UL', 'OL', 'TABLE', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'BLOCKQUOTE', 'FIGURE', 'PRE', 'HR']);
+  // une div porteuse de classe est une figure montée par la publication : on n'y touche pas
+  const intouchable = (n) => n.nodeType === 1 && (BLOCS.has(n.tagName) || (n.tagName === 'DIV' && n.className));
+
+  /* Découpe une suite de nœuds aux <br>, en laissant les blocs tels quels. */
+  function decoupeBr(noeuds) {
+    const sortie = document.createDocumentFragment();
+    let courant = null;
+    const pousse = () => { if (courant && courant.textContent.trim()) sortie.append(courant); courant = null; };
+    for (const n of noeuds) {
+      if (n.nodeType === 1 && n.tagName === 'BR') { pousse(); continue; }
+      if (intouchable(n)) { pousse(); sortie.append(n); continue; }
+      if (!courant) courant = document.createElement('p');
+      courant.append(n);
+    }
+    pousse();
+    return sortie;
+  }
+
+  function aplatir(root) {
+    // les div sans classe n'apportent rien ici : on les ouvre pour que leur contenu rejoigne le flux
+    for (const el of [...root.querySelectorAll('div')]) if (!el.className) el.replaceWith(...el.childNodes);
+    const enfants = [...root.childNodes];
+    const melange = enfants.some((n) => (n.nodeType === 1 && n.tagName === 'BR')
+      || (n.nodeType === 3 && n.nodeValue.trim()));
+    if (melange) root.replaceChildren(decoupeBr(enfants));
+    for (const el of [...root.children]) {
+      if (el.tagName !== 'P') continue;
+      // un retour à la ligne dans un tableau ou une liste n'est pas un alinéa
+      if (!el.querySelector('br') || el.querySelector('table,ul,ol')) continue;
+      el.replaceWith(decoupeBr([...el.childNodes]));
+    }
+  }
+
   function structure(root, opts) {
+    aplatir(root);
     const titre = (opts && opts.titre || '').trim();
     const ordre = [];
     /* Le niveau d'un marqueur, c'est son rang d'apparition depuis le dernier §. On ne présume donc
@@ -138,7 +179,9 @@
         }
       }
       if (pose) {
-        courant = niveau(pose.m.cls);
+        courant = pose.m.cls === 'dec'
+          ? (ordre.length = 0, Math.min(pose.r[1].split('.').filter(Boolean).length, 3))
+          : niveau(pose.m.cls);
         p.className = `al lv${courant} mk-${pose.m.cls}`;
         const brut = n0.nodeValue;
         const dec = brut.length - brut.replace(/^\s+/, '').length;
