@@ -2433,6 +2433,16 @@
     });
   }
 
+  function pontTest() {
+    PONT.n++;
+    const id = 'test-' + PONT.n;
+    postMessage({ canal: 'albert-pont', id, type: 'test' }, '*');
+    return new Promise((ok) => {
+      PONT.attentes.set(id, (d) => ok(d.ok ? { ok: true, texte: d.test } : { ok: false, texte: d.erreur }));
+      setTimeout(() => { if (PONT.attentes.delete(id)) ok({ ok: false, texte: "le pont n'a pas répondu — script à mettre à jour (version 1.0.2 attendue)" }); }, 25000);
+    });
+  }
+
   function majPont() {
     const el = $('#pontEtat'); if (!el) return;
     el.textContent = !PONT.present
@@ -2725,6 +2735,15 @@
     const v = (st.version && st.version.base) || '';
     el.textContent = v ? `Hors ligne — textes du ${fmtDate(v)}` : 'Hors ligne';
   }
+
+  const bTest = $('#pontTest');
+  if (bTest) bTest.onclick = async () => {
+    const el = $('#pontEtat');
+    bTest.disabled = true; el.textContent = 'Test en cours…';
+    const r = await pontTest();
+    el.textContent = (r.ok ? 'Test réussi : ' : 'Test échoué : ') + r.texte;
+    bTest.disabled = false;
+  };
 
   const bPrep = $('#offPrep'), bVide = $('#offVider');
   if (bPrep) bPrep.onclick = () => {

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Albert — pont pour la Réglementation incendie
 // @namespace    sdis33.prevention
-// @version      1.0.1
+// @version      1.0.2
 // @description  Permet à l'outil de veille réglementaire d'interroger Albert, l'IA de l'État. Le navigateur refuse l'appel direct ; cette extension, elle, en a le droit.
 // @author       GPREV SDIS 33
 // @match        https://batex23.github.io/grist-reglementation/*
@@ -83,7 +83,7 @@
       url: BASE,
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + cle },
       data: JSON.stringify(corps),
-      timeout: 120000,
+      timeout: 75000,
       onload: (r) => {
         if (r.status === 401) { repond(id, { ok: false, erreur: 'clé refusée par Albert (expirée ou révoquée)' }); return; }
         if (r.status === 429) { repond(id, { ok: false, erreur: 'quota Albert atteint, réessayez plus tard' }); return; }
@@ -105,11 +105,42 @@
     }
   }
 
+  /* Test de connexion, déclenché depuis les réglages de l'outil. Il n'interroge que la liste des
+     modèles : charge minuscule, réponse immédiate. Son seul but est de séparer deux pannes que
+     l'attente confond — « le pont ne peut pas émettre » et « Albert met du temps à rédiger ». */
+  function teste(id) {
+    const cle = lire('cle', '');
+    if (!cle) { repond(id, { ok: false, erreur: "aucune clé enregistrée dans l'extension" }); return; }
+    const t0 = Date.now();
+    try {
+      GM_xmlhttpRequest({
+        method: 'GET',
+        url: 'https://albert.api.etalab.gouv.fr/v1/models',
+        headers: { Authorization: 'Bearer ' + cle },
+        timeout: 20000,
+        onload: (r) => {
+          const ms = Date.now() - t0;
+          if (r.status === 200) {
+            let n = 0;
+            try { n = (JSON.parse(r.responseText).data || []).length; } catch (e) { /* peu importe */ }
+            repond(id, { ok: true, test: `Albert répond en ${ms} ms, ${n} modèles accessibles. La clé est bonne.` });
+          } else if (r.status === 401) repond(id, { ok: false, erreur: 'clé refusée par Albert (expirée ou révoquée)' });
+          else repond(id, { ok: false, erreur: `Albert a répondu ${r.status} en ${ms} ms` });
+        },
+        onerror: (r) => repond(id, { ok: false, erreur: "requête refusée par le navigateur ou le réseau" + (r && r.error ? ' (' + r.error + ')' : '') }),
+        ontimeout: () => repond(id, { ok: false, erreur: 'pas de réponse en 20 s — réseau ou proxy' }),
+      });
+    } catch (e) {
+      repond(id, { ok: false, erreur: "le pont n'a pas pu émettre (" + (e && e.message || e) + ')' });
+    }
+  }
+
   window.addEventListener('message', (e) => {
     // seule la page elle-même parle au pont : un autre onglet n'a pas accès à cette fenêtre
     if (e.source !== window || !e.data || e.data.canal !== CANAL) return;
     const { id, type, corps } = e.data;
     if (type === 'ping') { repond(id, { ok: true, pret: !!lire('cle', ''), modele: lire('modele', 'gpt-oss-120b') }); return; }
+    if (type === 'test') { teste(id); return; }
     if (type === 'chat' && corps && Array.isArray(corps.messages)) demandeAlbert(id, corps);
   });
 
