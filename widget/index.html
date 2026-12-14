@@ -728,9 +728,15 @@ table.dtab{min-width:860px}
   <label>Thème
     <select id="optTheme"><option value="">Automatique</option><option value="light">Clair</option><option value="dark">Sombre</option></select>
   </label>
+  <fieldset style="border:1px solid var(--line);border-radius:var(--r2);padding:10px 12px;margin:12px 0 0">
+    <legend style="font-weight:600;padding:0 4px">Réponse rédigée par Albert</legend>
+    <p class="hint" id="pontEtat">Vérification…</p>
+    <p class="hint">Albert, l'IA de l'État, refuse les appels venant d'une page web : c'est une restriction de son côté, qu'aucun réglage ici ne lève. Une extension de navigateur, elle, en a le droit. Le script ci-dessous sert de pont — et garde votre clé dans l'extension, jamais dans cette page ni dans le document Grist.</p>
+    <p style="margin:6px 0 0"><a href="albert-pont.user.js" target="_blank" rel="noopener">Installer le pont Albert</a> <span class="hint">(nécessite Tampermonkey ; puis menu Tampermonkey → « Albert — enregistrer ma clé »)</span></p>
+  </fieldset>
   <details>
-    <summary style="cursor:pointer;font-weight:600;margin:6px 0 10px">Brancher un LLM plus tard (optionnel)</summary>
-    <p class="hint">Si vous obtenez un accès à une API compatible OpenAI (par exemple Albert pour l'administration), la question sera aussi rédigée en réponse, à partir des articles trouvés. La clé reste dans ce navigateur, elle n'est pas écrite dans le document Grist.</p>
+    <summary style="cursor:pointer;font-weight:600;margin:6px 0 10px">Brancher une autre API (optionnel)</summary>
+    <p class="hint">Pour une API compatible OpenAI qui, elle, autorise les appels depuis une page web. La clé reste dans ce navigateur, elle n'est pas écrite dans le document Grist.</p>
     <label>Adresse de l'API<input id="optUrl" type="text" placeholder="https://…/v1/chat/completions"></label>
     <label>Modèle<input id="optModel" type="text" placeholder="nom du modèle"></label>
     <label>Clé API<input id="optKey" type="password" autocomplete="off"></label>

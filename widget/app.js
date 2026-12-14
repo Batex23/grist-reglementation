@@ -2396,7 +2396,50 @@
       ${next.length ? `<h1 style="font-size:16px">Pour aller plus loin</h1>${next.map((n) => hitHTML(n, r.terms)).join('')}` : ''}
     </div>`;
     $('#read').scrollTop = 0;
-    if (llm.url && llm.key && top.length) generate(q, top, seq);
+    if (top.length && (PONT.pret || (llm.url && llm.key))) generate(q, top, seq);
+  }
+
+  /* ------------------------------------------------------------------ pont Albert
+     Albert ne renvoie aucun en-tête CORS : une page web d'un autre domaine ne peut pas l'appeler,
+     et aucun réglage ici n'y changera rien. Une extension de navigateur, elle, en a le droit. Si le
+     script « Albert — pont » est installé sur le poste, on passe par lui ; sinon on tente l'appel
+     direct, qui échouera, et le message le dira franchement plutôt que de laisser chercher.
+     Avantage de côté : la clé vit dans l'extension, jamais dans cette page. */
+  const PONT = { present: false, pret: false, modele: '', attentes: new Map(), n: 0 };
+
+  addEventListener('message', (e) => {
+    const d = e.data;
+    if (e.source !== window || !d || d.canal !== 'albert-pont-reponse') return;
+    PONT.present = true;
+    if (d.pret !== undefined) { PONT.pret = d.pret; PONT.modele = d.modele || ''; majPont(); }
+    const w = PONT.attentes.get(d.id);
+    if (w) { PONT.attentes.delete(d.id); w(d); }
+  });
+
+  function pontSonde() {
+    PONT.n++;
+    const id = 'ping-' + PONT.n;
+    postMessage({ canal: 'albert-pont', id, type: 'ping' }, '*');
+    return new Promise((ok) => { PONT.attentes.set(id, ok); setTimeout(() => { PONT.attentes.delete(id); ok(null); }, 900); });
+  }
+
+  function pontChat(corps) {
+    PONT.n++;
+    const id = 'chat-' + PONT.n;
+    postMessage({ canal: 'albert-pont', id, type: 'chat', corps }, '*');
+    return new Promise((ok, ko) => {
+      PONT.attentes.set(id, (d) => (d.ok ? ok(d.texte) : ko(new Error(d.erreur || 'erreur inconnue'))));
+      setTimeout(() => { if (PONT.attentes.delete(id)) ko(new Error('pas de réponse du pont')); }, 125000);
+    });
+  }
+
+  function majPont() {
+    const el = $('#pontEtat'); if (!el) return;
+    el.textContent = !PONT.present
+      ? "Pont non détecté. Sans lui, le navigateur refuse l'appel à Albert."
+      : PONT.pret
+        ? `Pont installé et clé enregistrée${PONT.modele ? ` (modèle ${PONT.modele})` : ''}. Les questions seront rédigées par Albert.`
+        : "Pont installé, mais aucune clé enregistrée : menu Tampermonkey → « Albert — enregistrer ma clé ».";
   }
 
   async function generate(q, arts, seq) {
@@ -2404,22 +2447,35 @@
     const box = $('#gen');
     box.innerHTML = '<p class="hint">Rédaction de la réponse…</p>';
     const ctx = arts.map((n) => `[${dispNum(n)}] (${DOMAINES[n.dom].label} — ${n.chemin.split(' › ').slice(-1)[0]})\n${(n.texte || n.fut).slice(0, 3500)}`).join('\n\n');
+    const corps = {
+      model: llm.model || undefined, temperature: 0.1, messages: [
+        { role: 'system', content: "Tu es un assistant en réglementation de sécurité incendie (France). Réponds uniquement à partir des extraits fournis, en français, en citant les articles entre crochets, ex. [CO 15]. Si les extraits ne suffisent pas, dis-le clairement. Sois concis." },
+        { role: 'user', content: `Extraits :\n${ctx}\n\nQuestion : ${q}` },
+      ],
+    };
     try {
-      const r = await fetch(llm.url, {
-        method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + llm.key },
-        body: JSON.stringify({
-          model: llm.model, temperature: 0.1, messages: [
-            { role: 'system', content: "Tu es un assistant en réglementation de sécurité incendie (France). Réponds uniquement à partir des extraits fournis, en français, en citant les articles entre crochets, ex. [CO 15]. Si les extraits ne suffisent pas, dis-le clairement. Sois concis." },
-            { role: 'user', content: `Extraits :\n${ctx}\n\nQuestion : ${q}` },
-          ],
-        }),
-      });
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      const d = await r.json();
+      let txt;
+      if (PONT.pret) {
+        txt = await pontChat(corps);
+      } else {
+        const r = await fetch(llm.url, {
+          method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + llm.key },
+          body: JSON.stringify(corps),
+        });
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        txt = (await r.json()).choices[0].message.content;
+      }
       if (seq !== askSeq) return;
-      const txt = d.choices[0].message.content;
       box.innerHTML = `<div class="gen legal">${esc(txt).replace(/\[([^\]]{1,20})\]/g, (m, x) => { const k = st.refGlobal.get(S.normNum(x.replace(/^Art\.\s*/, ''))); return k ? `<button class="ref" data-ref="${k[0].id}" data-open="${k[0].id}" style="cursor:pointer">[${esc(x)}]</button>` : m; })}</div>`;
-    } catch (e) { box.innerHTML = `<p class="hint">Le LLM n'a pas répondu (${esc(e.message)}). Les articles ci-dessous restent valables.</p>`; }
+    } catch (e) {
+      /* Le cas de loin le plus fréquent, et celui qu'on ne devine pas : Albert refuse les appels
+         venant d'une page web. Autant le dire, plutôt que de laisser chercher du côté de la clé. */
+      const cors = !PONT.pret && /failed to fetch|networkerror|load failed/i.test(e.message || '');
+      box.innerHTML = cors
+        ? `<p class="hint">Albert refuse les appels venant d'une page web : c'est une restriction de son côté, pas un défaut de votre clé.
+           Le script « Albert — pont » lève cet obstacle — voyez les réglages. Les articles ci-dessous restent valables.</p>`
+        : `<p class="hint">Albert n'a pas répondu (${esc(e.message)}). Les articles ci-dessous restent valables.</p>`;
+    }
   }
 
   // ------------------------------------------------------------------ veille
@@ -2773,6 +2829,7 @@
     }
     if (store.get('sem', false)) enableSemantic();
     initHorsLigne();
+    pontSonde().then(majPont);
   }
   document.body.classList.toggle('sansval', !store.get('valeurs', true));
   start();
