@@ -28,7 +28,10 @@ self.addEventListener('activate', (e) => {
 async function reseauDabord(req) {
   const cache = await caches.open(CACHE);
   try {
-    const rep = await fetch(req);
+    /* GitHub Pages sert chaque fichier avec dix minutes de cache. On force la revalidation : sinon un
+       agent qui rouvre l'outil ferait tourner l'ancien code sans le savoir. Le serveur répond 304 si
+       rien n'a changé, ce qui ne coûte presque rien. */
+    const rep = await fetch(req, { cache: 'no-cache' });
     if (rep && rep.ok) cache.put(req, rep.clone());
     return rep;
   } catch (err) {

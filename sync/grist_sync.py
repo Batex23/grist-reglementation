@@ -490,7 +490,21 @@ def cmd_publier(args):
                "genere": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
                "articles": sum(1 for n in noeuds if n["Type"] == "Article")}
     json.dump(version, open(os.path.join(out, "version.json"), "w", encoding="utf-8"), ensure_ascii=False)
+    estampiller(os.path.join(out, "..", "index.html"), version["version"])
     print(f"Publié dans {out} : {version}")
+
+
+def estampiller(page, version):
+    """Chaque fichier est servi avec dix minutes de cache. Sans marque de version sur les scripts, un
+    agent qui rouvre l'outil continue donc de faire tourner l'ancien code — et croit que rien n'a changé.
+    On accroche la version publiée aux adresses : le navigateur va alors chercher le nouveau fichier."""
+    if not os.path.exists(page):
+        return
+    html = open(page, encoding="utf-8").read()
+    neuf = re.sub(r'(<script src="(?:search|sync|app)\.js)(\?v=[\w.-]+)?(")',
+                  lambda m: f"{m.group(1)}?v={version}{m.group(3)}", html)
+    if neuf != html:
+        open(page, "w", encoding="utf-8").write(neuf)
 
 
 def main():
