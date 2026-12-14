@@ -22,7 +22,7 @@
   // ------------------------------------------------------------------ état
   const st = {
     inGrist: false, nodes: [], byId: new Map(), byRow: new Map(), pos: new Map(), kids: new Map(),
-    refLocal: new Map(), refGlobal: new Map(), comments: [], veille: [], syn: null, index: null, idxRows: [],
+    refLocal: new Map(), refGlobal: new Map(), refDoc: new Map(), comments: [], veille: [], syn: null, index: null, idxRows: [],
     domOn: new Set(ORDRE_DOM), mode: 'search', view: null, active: null, pins: [], expanded: new Set(),
     token: null, sideTab: 'cmt', semOn: false,
   };
@@ -66,9 +66,11 @@
 
   /* HTML d'un article, filtré par liste blanche (le contenu vient du document) */
   const OK_TAGS = new Set(['P', 'BR', 'TABLE', 'TBODY', 'THEAD', 'TR', 'TD', 'TH', 'UL', 'OL', 'LI', 'B', 'STRONG', 'I', 'EM', 'SUP', 'SUB', 'U', 'DIV', 'SPAN', 'BLOCKQUOTE', 'PRE', 'IMG']);
-  function safeHTML(html, fallbackText) {
-    if (!html) return (fallbackText || '').split(/\n+/).map((p) => `<p>${esc(p)}</p>`).join('');
-    const doc = new DOMParser().parseFromString(`<div>${html}</div>`, 'text/html');
+  function safeHTML(html, fallbackText, opts) {
+    const doc = new DOMParser().parseFromString(
+      html ? `<div>${html}</div>`
+        : `<div>${(fallbackText || '').split(/\n+/).map((p) => `<p>${esc(p)}</p>`).join('')}</div>`, 'text/html');
+    if (!html) { const r0 = doc.body.firstChild; structure(r0, opts); return r0.innerHTML; }
     const walk = (el) => {
       [...el.children].forEach((c) => {
         if (!OK_TAGS.has(c.tagName)) { c.replaceWith(document.createTextNode(c.textContent)); return; }
@@ -84,7 +86,72 @@
       });
     };
     const root = doc.body.firstChild; walk(root);
+    structure(root, opts);
     return root.innerHTML;
+  }
+
+  /* Mise en page du texte réglementaire.
+     Légifrance livre une suite plate de <p> : le « § 1 », le « a) », le « 1. », le tiret et la phrase
+     qui les continue ont tous la même allure. L'œil ne retrouve plus la structure de l'article, qui est
+     pourtant ce qu'on y cherche. On la rétablit — marqueur détaché, retrait par niveau, continuation
+     alignée sur son alinéa — sans toucher au texte lui-même. */
+  const MARQUEURS = [
+    { cls: 'par', rx: /^(§\s*\d{1,2}(?:\s*(?:er|bis|ter))?\s*[.)]?)(\s+|$)/i },
+    { cls: 'let', rx: /^([a-z]\s*[).])(\s+)/ },
+    { cls: 'num', rx: /^(\d{1,2}\s*°(?:\s*[a-z])?\s*[).]?)(\s+)/i },
+    { cls: 'num', rx: /^(\d{1,2}\s*[).])(\s+)/ },
+    { cls: 'tir', rx: /^([-–—•*])(\s+)/ },
+  ];
+
+  function structure(root, opts) {
+    const titre = (opts && opts.titre || '').trim();
+    const ordre = [];
+    /* Le niveau d'un marqueur, c'est son rang d'apparition depuis le dernier §. On ne présume donc
+       pas que les a) viennent toujours avant les 1° : certains articles font l'inverse. */
+    const niveau = (cls) => {
+      if (cls === 'par') { ordre.length = 0; return 0; }
+      let i = ordre.indexOf(cls);
+      if (i < 0) { ordre.push(cls); i = ordre.length - 1; } else ordre.length = i + 1;
+      return Math.min(i + 1, 3);
+    };
+    let courant = 0, premier = true;
+    for (const p of [...root.children]) {
+      if (p.tagName === 'BR') { p.remove(); continue; }
+      if (p.tagName !== 'P') { premier = false; continue; }
+      const txt = (p.textContent || '').trim();
+      if (!txt) { p.remove(); continue; }
+      /* Première ligne : c'est l'intitulé de l'article, pas un alinéa. Le lecteur le voit déjà
+         en tête de fiche dans certaines vues — on l'efface alors au lieu de le répéter. */
+      if (premier) {
+        premier = false;
+        if (titre && txt === titre) { p.remove(); continue; }
+        if (txt.length < 110 && !/[.;]$/.test(txt) && !MARQUEURS.some((m) => m.rx.test(txt))) {
+          p.className = 'chapo'; continue;
+        }
+      }
+      const n0 = p.firstChild;
+      let pose = null;
+      if (n0 && n0.nodeType === 3) {
+        for (const m of MARQUEURS) {
+          const r = m.rx.exec(n0.nodeValue.replace(/^\s+/, ''));
+          if (r) { pose = { m, r }; break; }
+        }
+      }
+      if (pose) {
+        courant = niveau(pose.m.cls);
+        p.className = `al lv${courant} mk-${pose.m.cls}`;
+        const brut = n0.nodeValue;
+        const dec = brut.length - brut.replace(/^\s+/, '').length;
+        const b = document.createElement('b');
+        b.className = 'mk';
+        b.textContent = pose.r[1];
+        // la séparation reste dans le texte : sans elle, « § 1. » se collerait au premier mot
+        n0.nodeValue = ' ' + brut.slice(dec + pose.r[1].length + pose.r[2].length);
+        p.prepend(b);
+      } else {
+        p.className = `al lv${courant} suite`;
+      }
+    }
   }
 
   /* Commentaires : HTML accepté (mise en forme, tableaux, liens, images), nettoyé avant affichage. */
@@ -216,7 +283,7 @@
     })).filter((n) => n.etat !== 'ABROGE');
     nodes.forEach((n) => { if (!Array.isArray(n.hist)) n.hist = []; });
     nodes.sort((a, b) => a.ordre - b.ordre);
-    st.nodes = nodes; st.byId.clear(); st.byRow.clear(); st.pos.clear(); st.kids.clear(); st.refLocal.clear(); st.refGlobal.clear();
+    st.nodes = nodes; st.byId.clear(); st.byRow.clear(); st.pos.clear(); st.kids.clear(); st.refLocal.clear(); st.refGlobal.clear(); st.refDoc.clear();
     nodes.forEach((n, i) => {
       st.byId.set(n.id, n); st.byRow.set(n.row, n); st.pos.set(n.id, i);
       if (!st.kids.has(n.parent)) st.kids.set(n.parent, []);
@@ -227,6 +294,10 @@
         if (!st.refGlobal.has(k)) st.refGlobal.set(k, []);
         st.refGlobal.get(k).push(n);
       }
+      /* Les instructions techniques et les guides sont cités partout dans le règlement (« IT 246 »,
+         « l'instruction technique n° 263 »). Ils n'étaient atteignables par aucun renvoi : le texte
+         les nommait sans y conduire. */
+      if (n.type === 'Texte' && estDoc(n.dom) && n.num) st.refDoc.set(S.normNum(n.num), n);
     });
     // nombre d'articles par section
     for (let i = nodes.length - 1; i >= 0; i--) {
@@ -349,12 +420,21 @@
   }
 
   // ------------------------------------------------------------------ références croisées
-  const REF_RX = /\b(?:([LRD])\.?\s?(\d{3,4}(?:-\d+){1,2})|(CTS|REF|ITGH|GHTC|GH|CO|GN|GE|AM|AS|CH|CF|DF|EC|EL|GC|GZ|MS|PE|PO|EA|PA|SG|PS|GA|OA|EF|SA|PX|[JLMNOPRSTUVWXY])\s?(\d{1,3})(?:\s?(bis|ter))?|(articles?)\s+(\d{1,3})(?:\s?(bis|ter))?)\b/g;
+  const REF_RX = /\b(?:([LRD])\.?\s?(\d{3,4}(?:-\d+){1,2})|(CTS|REF|ITGH|GHTC|GH|CO|GN|GE|AM|AS|CH|CF|DF|EC|EL|GC|GZ|MS|PE|PO|EA|PA|SG|PS|GA|OA|EF|SA|PX|[JLMNOPRSTUVWXY])\s?(\d{1,3})(?:\s?(bis|ter))?|(articles?)\s+(\d{1,3})(?:\s?(bis|ter))?|(?:[Ii]nstructions?\s+techniques?\s+(?:n[°o]\s*)?|IT\s?(?:n[°o]\s*)?)(\d{3}))\b/g;
+
+  /* Le texte dont relève un nœud : l'arrêté, le guide ou l'instruction technique qui le contient. */
+  function texteDe(n) {
+    let cur = n, garde = 0;
+    while (cur && cur.type !== 'Texte' && garde++ < 20) cur = st.byId.get(cur.parent);
+    return cur && cur.type === 'Texte' ? cur : null;
+  }
 
   function resolveRef(m, ctx) {
     let key;
-    if (m[1]) key = m[1] + m[2];
-    else if (m[3]) key = m[3] + m[4] + (m[5] ? m[5].toUpperCase() : '');
+    // un renvoi vers le document qu'on est en train de lire n'aide personne
+    if (m[9]) { const d = st.refDoc.get('IT' + m[9]); return d && d !== texteDe(ctx) ? d : null; }
+    if (m[1]) key = m[1].toUpperCase() + m[2];
+    else if (m[3]) key = m[3].toUpperCase() + m[4] + (m[5] ? m[5].toUpperCase() : '');
     else key = m[7] + (m[8] ? m[8].toUpperCase() : '');
     const local = st.refLocal.get(ctx.legitext + '|' + key);
     if (local && local !== ctx) return local;
@@ -383,6 +463,54 @@
       }
       if (frag) { frag.append(s.slice(last)); tn.replaceWith(frag); }
     }
+    valeurs(container);
+  }
+
+  /* Les valeurs opposables : ce qu'on vient vérifier dans un article et qu'on relit trois fois pour
+     être sûr de l'avoir bien lu. Une quantité suivie de son unité, un degré de résistance au feu, un
+     classement de réaction. Rien d'autre : surligner les verbes d'obligation reviendrait à tout
+     surligner, et un texte entièrement gras ne se lit pas mieux qu'un texte entièrement maigre.
+     Passe après les renvois, pour ne pas découper « CO 38 » en morceaux. */
+  /* Deux familles d'unités, parce qu'elles ne se comportent pas pareil devant un nombre écrit en
+     toutes lettres. « huit mètres » est une valeur ; « un dégagement » est un article indéfini, et
+     le mettre en gras barbouillerait la moitié du règlement. Les objets comptés ne s'éclairent donc
+     qu'à partir de deux, ou derrière un chiffre. */
+  const MESURES = 'unités? de passage|mètres? carrés?|mètres? cubes?|centimètres?|millimètres?|kilomètres?|kilogrammes?|minutes?|secondes?|mètres?|heures?|litres?|années?|personnes?|occupants?|places?|mois|jours?|m²|m2|m³|m3|mm|cm|km|ha|kVA|kW|kg|lux|dB|bars?|°C|ans?|lits?|UP|mn|min|m|h|t|l|g|%|W|V|A';
+  const OBJETS = 'compartiments?|dégagements?|escaliers?|secteurs?|sorties?|issues?|niveaux?|étages?|portes?|blocs?-portes?|cages?';
+  const NOMBRE = '\\d{1,4}(?:[  ]\\d{3})*(?:[.,]\\d+)?|[½¼¾]';
+  const LETTRES = '(?:deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze|treize|quatorze|quinze|seize|vingt|trente|quarante|cinquante|soixante|cent|mille)(?:[-\\s](?:et[-\\s])?(?:une?|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze|treize|quatorze|quinze|seize|vingt|cents?|mille)){0,3}';
+  const VAL_RX = new RegExp(
+    '(?:'
+    + `(?:${NOMBRE})\\s?(?:à|et)\\s?(?:${NOMBRE})\\s?(?:${MESURES}|${OBJETS})(?![a-zà-ÿ])`
+    + `|(?:${NOMBRE})\\s?(?:${MESURES}|${OBJETS})(?![a-zà-ÿ])`
+    + `|\\b(?:${LETTRES})\\s(?:${MESURES}|${OBJETS})(?![a-zà-ÿ])`
+    + `|\\bune?\\s(?:${MESURES})(?![a-zà-ÿ])`
+    + '|\\b(?:CF|PF|SF)\\s?(?:\\d{1,3}(?:\\s?[½¼¾])?|[½¼¾])(?:\\s?(?:h|heures?|mn|min))?\\b'
+    + '|\\b(?:REI|EI|RE)\\s?\\d{2,3}\\b'
+    + '|\\bM\\s?[0-4]\\b'
+    + '|\\b[A-F]2?\\s?-?\\s?s[0-3]\\s?,?\\s?d[0-2]\\b'
+    + '|\\b\\d{1,2}(?:e|ème|ère|re)\\s(?:catégorie|groupe|famille|classe)\\b'
+    + ')', 'gi');
+
+  function valeurs(container) {
+    const tw = document.createTreeWalker(container, NodeFilter.SHOW_TEXT, {
+      acceptNode: (n) => (n.parentElement && n.parentElement.closest('.ref,.mk,b,strong,a,mark,.val')
+        ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
+    });
+    const todo = [];
+    while (tw.nextNode()) todo.push(tw.currentNode);
+    for (const tn of todo) {
+      const s = tn.nodeValue; VAL_RX.lastIndex = 0;
+      let m, last = 0, frag = null;
+      while ((m = VAL_RX.exec(s))) {
+        frag = frag || document.createDocumentFragment();
+        frag.append(s.slice(last, m.index));
+        const b = document.createElement('b');
+        b.className = 'val'; b.textContent = m[0];
+        frag.append(b); last = m.index + m[0].length;
+      }
+      if (frag) { frag.append(s.slice(last)); tn.replaceWith(frag); }
+    }
   }
 
   // ------------------------------------------------------------------ popover d'aperçu
@@ -394,7 +522,9 @@
     pop.innerHTML = `<header><button class="plate" style="position:static;width:auto;font-size:18px;padding:4px 8px" data-open="${n.id}">${esc(dispNum(n))}</button>
       <span style="display:flex;gap:4px"><button class="btn ghost" data-pin="${n.id}">Épingler</button><button class="btn" data-open="${n.id}">Lire ici</button></span></header>
       <div class="where">${esc(n.chemin.split(' › ').slice(-2).join(' › '))}</div>
-      <div class="legal">${safeHTML(n.html, n.texte || n.fut)}</div>`;
+      <div class="legal">${n.type === 'Texte'
+        ? `<p class="chapo">${esc(n.titre)}</p>${n.count ? `<p class="suite">${n.count} article${n.count > 1 ? 's' : ''}.</p>` : ''}`
+        : safeHTML(n.html, n.texte || n.fut)}</div>`;
     linkify($('.legal', pop), n);
     const r = btn.getBoundingClientRect(); const W = pop.offsetWidth, H = Math.min(pop.offsetHeight, 420);
     let x = Math.min(Math.max(12, r.left), innerWidth - W - 12);
@@ -1275,7 +1405,7 @@
   function textsHTML(nums, kind) {
     return nums.map((num) => {
       const n = applNode(num); if (!n) return '';
-      return `<div class="atx ${kind}" data-atx="${n.id}"><div class="atx-h"><button class="an ${kind}" data-open="${n.id}" title="Lire dans le texte">${esc(dispNum(n))}</button><span>${esc(artTitle(n))}</span></div><div class="legal">${safeHTML(n.html, n.texte)}</div></div>`;
+      return `<div class="atx ${kind}" data-atx="${n.id}"><div class="atx-h"><button class="an ${kind}" data-open="${n.id}" title="Lire dans le texte">${esc(dispNum(n))}</button><span>${esc(artTitle(n))}</span></div><div class="legal">${safeHTML(n.html, n.texte, { titre: artTitle(n) })}</div></div>`;
     }).join('');
   }
   function illusFor(nums) {
@@ -2412,6 +2542,8 @@
     const llm = store.get('llm', {});
     $('#optSem').checked = st.semOn; $('#optTheme').value = store.get('theme', '');
     $('#optFigs').checked = !!st.figsOuvertes;
+    $('#optVal').checked = !document.body.classList.contains('sansval');
+    if (navigator.serviceWorker && navigator.serviceWorker.controller) navigator.serviceWorker.controller.postMessage({ type: 'etat' });
     $('#optUrl').value = llm.url || ''; $('#optModel').value = llm.model || ''; $('#optKey').value = llm.key || '';
     dlg.showModal();
   };
@@ -2419,12 +2551,82 @@
   $('#setSave').onclick = () => {
     store.set('llm', { url: $('#optUrl').value.trim(), model: $('#optModel').value.trim(), key: $('#optKey').value.trim() });
     const th = $('#optTheme').value; store.set('theme', th); applyTheme(th);
+    const val = $('#optVal').checked;
+    store.set('valeurs', val); document.body.classList.toggle('sansval', !val);
     const figs = $('#optFigs').checked;
     if (figs !== st.figsOuvertes) { st.figsOuvertes = figs; store.set('figs-ouvertes', figs); go(st.view, false); }
     const want = $('#optSem').checked; store.set('sem', want); dlg.close();
     if (want && !st.semOn) enableSemantic(); else if (!want) st.semOn = false;
   };
   function applyTheme(th) { if (th) document.documentElement.dataset.theme = th; else delete document.documentElement.dataset.theme; }
+
+  // ------------------------------------------------------------------ consultation hors ligne
+  /* Le règlement se consulte souvent là où le réseau manque : sous-sol de parc de stationnement,
+     chantier, déplacement. Le service worker garde la dernière version vue ; l'agent décide lui-même
+     du téléchargement, parce que vingt mégaoctets sur un partage de connexion, ça se demande. */
+  const HL = { dispo: false, pret: false };
+  function disHL(txt) { const el = $('#offEtat'); if (el) el.textContent = txt; }
+
+  function initHorsLigne() {
+    if (!('serviceWorker' in navigator) || !location.protocol.startsWith('http')) {
+      HL.dispo = false; disHL("Ce navigateur ne permet pas la consultation hors ligne."); majBandeau(); return;
+    }
+    navigator.serviceWorker.addEventListener('message', (e) => {
+      const d = e.data || {}; if (d.type !== 'hors-ligne') return;
+      if (d.vide) { HL.pret = false; disHL("Rien n'est gardé : l'outil ne s'ouvrira pas sans réseau."); return; }
+      if (d.fini) {
+        HL.pret = d.ratés < d.total;
+        disHL(HL.pret
+          ? `Prêt : ${d.total - d.ratés} fichiers gardés${d.ratés ? `, ${d.ratés} manquants` : ''}. L'outil s'ouvrira sans réseau.`
+          : "Le téléchargement a échoué. Réessayez une fois connecté.");
+        toast(HL.pret ? 'Textes disponibles hors ligne' : 'Téléchargement hors ligne incomplet');
+        majBandeau(); return;
+      }
+      if (d.pret !== undefined) {
+        HL.pret = d.pret;
+        disHL(d.pret ? "Prêt : l'outil s'ouvrira sans réseau." : "Pas encore téléchargé : sans réseau, l'outil ne s'ouvrira pas.");
+        majBandeau(); return;
+      }
+      if (d.total) disHL(`Téléchargement… ${d.fait} / ${d.total}`);
+    });
+    navigator.serviceWorker.register('sw.js').then(() => {
+      HL.dispo = true;
+      navigator.serviceWorker.ready.then(() => {
+        if (navigator.serviceWorker.controller) navigator.serviceWorker.controller.postMessage({ type: 'etat' });
+        else disHL("Prêt au prochain chargement de la page.");
+      });
+    }).catch((e) => {
+      /* Grist affiche le widget dans un cadre d'un autre domaine : certains navigateurs y refusent
+         le stockage. On le dit, plutôt que de laisser croire à un hors ligne qui n'existe pas. */
+      HL.dispo = false;
+      disHL("Hors ligne impossible ici (stockage refusé dans ce cadre). Ouvrez l'outil dans son propre onglet pour en profiter.");
+      console.warn('service worker refusé', e);
+    });
+    addEventListener('online', majBandeau); addEventListener('offline', majBandeau); majBandeau();
+  }
+
+  function majBandeau() {
+    let el = $('#horsligne');
+    if (navigator.onLine) { if (el) el.remove(); return; }
+    if (!el) {
+      el = document.createElement('span'); el.id = 'horsligne'; el.className = 'pill warn';
+      const h = $('#btnVeille') || $('#btnSettings');
+      if (h && h.parentNode) h.parentNode.insertBefore(el, h);
+    }
+    const v = (st.version && st.version.base) || '';
+    el.textContent = v ? `Hors ligne — textes du ${fmtDate(v)}` : 'Hors ligne';
+  }
+
+  const bPrep = $('#offPrep'), bVide = $('#offVider');
+  if (bPrep) bPrep.onclick = () => {
+    const c = navigator.serviceWorker && navigator.serviceWorker.controller;
+    if (!c) { disHL("Rechargez la page une fois, puis réessayez."); return; }
+    disHL('Téléchargement…'); c.postMessage({ type: 'preparer' });
+  };
+  if (bVide) bVide.onclick = () => {
+    const c = navigator.serviceWorker && navigator.serviceWorker.controller;
+    if (c) c.postMessage({ type: 'oublier' });
+  };
 
   async function enableSemantic() {
     const nvec = st.idxDocs.filter((d) => d.vec).length;
@@ -2485,6 +2687,7 @@
   }
 
   async function boot() {
+    if (!st.version) st.version = await fetch('data/version.json').then((r) => r.json()).catch(() => null);
     if (!st.ss) st.ss = await fetch('data/sitesecurite.json').then((r) => r.json()).catch(() => null);
     if (!st.illus) loadIllus(await fetch('illustrations/index.json', { cache: 'no-cache' }).then((r) => r.json()).catch(() => null));
     if (!st.appl) st.appl = await fetch('data/applicable.json', { cache: 'no-cache' }).then((r) => r.json()).catch(() => null);
@@ -2526,6 +2729,8 @@
       return;
     }
     if (store.get('sem', false)) enableSemantic();
+    initHorsLigne();
   }
+  document.body.classList.toggle('sansval', !store.get('valeurs', true));
   start();
 })();

@@ -106,6 +106,9 @@ def cle(s):
     return re.sub(r"[^a-z]+", "", s)
 
 
+MARQUE_PAGE = re.compile(r"^\s*[-–—]\s*\d{1,3}\s*[-–—]?\s+")
+
+
 def nettoie(pages):
     """Retire numéros de page et en-têtes / pieds répétés sur la plupart des pages."""
     from collections import Counter
@@ -113,6 +116,11 @@ def nettoie(pages):
     for p in pages:
         for k in {cle(l) for l in p.splitlines() if 3 < len(cle(l)) < 120}:
             vus[k] += 1
+        # le pied de page et l'en-tête suivant tombent parfois sur la même ligne (« -4 IT 246 ») :
+        # on compte aussi la ligne débarrassée de son numéro, sinon elle n'est jamais vue comme répétée
+        for k in {cle(MARQUE_PAGE.sub("", l)) for l in p.splitlines() if MARQUE_PAGE.match(l)}:
+            if 3 < len(k) < 120:
+                vus[k] += 1
     seuil = max(min(3, len(pages)), int(len(pages) * 0.6)) if len(pages) > 1 else 99
     repetes = {k for k, n in vus.items() if n >= seuil}
     out = []
@@ -120,9 +128,13 @@ def nettoie(pages):
         lignes = []
         for l in p.splitlines():
             s = l.strip()
-            if re.fullmatch(r"#\s*\d+|\d+\s*/\s*\d+|page\s+\d+(\s*/\s*\d+)?|\d{1,3}", s, re.I):
+            if re.fullmatch(r"#\s*\d+|\d+\s*/\s*\d+|page\s+\d+(\s*/\s*\d+)?|\d{1,3}|[-–—]\s*\d{1,3}\s*[-–—]?", s, re.I):
                 continue
             if cle(l) in repetes:
+                continue
+            # « -4 IT 246 » : on ne retire le numéro que si ce qui reste est bien un en-tête répété,
+            # pour ne pas amputer un tiret suivi d'une valeur (« - 4 m au minimum »)
+            if MARQUE_PAGE.match(l) and cle(MARQUE_PAGE.sub("", l)) in repetes:
                 continue
             lignes.append(l.rstrip())
         out.append(lignes)

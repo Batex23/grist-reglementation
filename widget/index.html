@@ -123,6 +123,25 @@ kbd{font:12px var(--font);border:1px solid var(--line);border-bottom-width:2px;b
 .artbody{min-width:0}
 .legal{font-size:15.5px;line-height:1.65;max-width:72ch}
 .legal p{margin:0 0 .7em}
+/* Structure de l'article. Le retrait suit le rang du marqueur, la continuation d'un alinéa
+   s'aligne sur lui, et le marqueur lui-même se détache en marge pour qu'on puisse parcourir
+   le a), b), c) de l'œil sans lire les phrases. */
+.legal .chapo{font-weight:650;font-size:16.5px;letter-spacing:-.005em;margin:0 0 .85em;color:var(--ink)}
+.legal .mk{font-weight:650;color:var(--dom);font-variant-numeric:tabular-nums}
+.legal .al{margin:0 0 .55em}
+.legal .lv1{padding-left:1.7em}
+.legal .lv2{padding-left:3.4em}
+.legal .lv3{padding-left:5.1em}
+/* Marqueur en saillie : le a), le 1° et le tiret débordent dans la gouttière du niveau
+   au-dessus, si bien qu'on les parcourt du regard sans lire les phrases. */
+.legal .mk-let,.legal .mk-num,.legal .mk-tir{text-indent:-1.5em}
+.legal .mk-par{margin-top:1.3em;text-indent:0}
+.legal .chapo+.mk-par,.legal .mk-par:first-child{margin-top:0}
+.legal .mk-tir>.mk{color:var(--muted)}
+.legal .mk-tir{text-indent:-1em}
+/* Les valeurs opposables : juste assez de poids pour être trouvées en balayant la page. */
+.legal .val{font-weight:680;color:var(--ink);white-space:nowrap}
+body.sansval .legal .val{font-weight:inherit}
 .legal table{border-collapse:collapse;margin:.6em 0;font-size:13.5px;display:block;overflow:auto;max-width:100%}
 .legal td,.legal th{border:1px solid var(--line);padding:4px 7px;vertical-align:top}
 .legal mark,.snip mark{background:var(--mark);color:inherit;border-radius:2px;padding:0 1px}
@@ -697,6 +716,15 @@ table.dtab{min-width:860px}
   <p class="hint">La recherche sémantique fonctionne entièrement dans votre navigateur, sans clé API. Le premier lancement télécharge le modèle (environ 120 Mo), ensuite il reste en cache.</p>
   <label><span><input type="checkbox" id="optSem"> Activer la recherche sémantique locale</span></label>
   <label><span><input type="checkbox" id="optFigs"> Ouvrir les schémas d'emblée (sinon un bandeau les annonce et vous les dépliez)</span></label>
+  <label><span><input type="checkbox" id="optVal"> Mettre en gras les valeurs du texte (distances, durées, effectifs, degrés de résistance au feu)</span></label>
+  <fieldset style="border:1px solid var(--line);border-radius:var(--r2);padding:10px 12px;margin:12px 0 0">
+    <legend style="font-weight:600;padding:0 4px">Consultation hors ligne</legend>
+    <p class="hint" id="offEtat">Vérification…</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn ghost" type="button" id="offPrep">Télécharger les textes pour le hors ligne</button>
+      <button class="btn ghost" type="button" id="offVider">Vider</button>
+    </div>
+  </fieldset>
   <label>Thème
     <select id="optTheme"><option value="">Automatique</option><option value="light">Clair</option><option value="dark">Sombre</option></select>
   </label>
