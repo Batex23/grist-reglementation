@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Albert — pont pour la Réglementation incendie
 // @namespace    sdis33.prevention
-// @version      1.0.0
+// @version      1.0.1
 // @description  Permet à l'outil de veille réglementaire d'interroger Albert, l'IA de l'État. Le navigateur refuse l'appel direct ; cette extension, elle, en a le droit.
 // @author       GPREV SDIS 33
 // @match        https://batex23.github.io/grist-reglementation/*
@@ -74,6 +74,10 @@
       return;
     }
     corps.model = corps.model || lire('modele', 'gpt-oss-120b');
+    /* Si GM_xmlhttpRequest échoue d'emblée — permission refusée, API indisponible dans un cadre —
+       il lève au lieu d'appeler onerror. Sans ce filet, l'outil attendrait une réponse qui ne
+       viendrait jamais et resterait sur « Rédaction de la réponse… » sans rien dire. */
+    try {
     GM_xmlhttpRequest({
       method: 'POST',
       url: BASE,
@@ -96,6 +100,9 @@
       onerror: () => repond(id, { ok: false, erreur: "Albert injoignable depuis ce poste" }),
       ontimeout: () => repond(id, { ok: false, erreur: 'Albert n\'a pas répondu dans le délai' }),
     });
+    } catch (e) {
+      repond(id, { ok: false, erreur: "le pont n'a pas pu émettre la requête (" + (e && e.message || e) + ')' });
+    }
   }
 
   window.addEventListener('message', (e) => {

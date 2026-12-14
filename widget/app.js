@@ -2429,7 +2429,7 @@
     postMessage({ canal: 'albert-pont', id, type: 'chat', corps }, '*');
     return new Promise((ok, ko) => {
       PONT.attentes.set(id, (d) => (d.ok ? ok(d.texte) : ko(new Error(d.erreur || 'erreur inconnue'))));
-      setTimeout(() => { if (PONT.attentes.delete(id)) ko(new Error('pas de réponse du pont')); }, 125000);
+      setTimeout(() => { if (PONT.attentes.delete(id)) ko(new Error("le pont n'a jamais répondu — le script est-il à jour ? Tampermonkey → Vérifier les mises à jour")); }, 100000);
     });
   }
 
@@ -2445,7 +2445,15 @@
   async function generate(q, arts, seq) {
     const llm = store.get('llm', {});
     const box = $('#gen');
-    box.innerHTML = '<p class="hint">Rédaction de la réponse…</p>';
+    /* Albert met souvent trente à soixante secondes sur une question de fond. Une attente muette
+       ne dit pas si le modèle travaille ou si la chaîne est rompue : on montre le temps qui passe. */
+    const t0 = Date.now();
+    const tic = setInterval(() => {
+      if (!box.isConnected || seq !== askSeq) { clearInterval(tic); return; }
+      const s = Math.round((Date.now() - t0) / 1000);
+      box.innerHTML = `<p class="hint">Albert rédige la réponse… ${s} s${s > 45 ? ' (les questions de fond prennent parfois une minute)' : ''}</p>`;
+    }, 1000);
+    box.innerHTML = '<p class="hint">Albert rédige la réponse…</p>';
     const ctx = arts.map((n) => `[${dispNum(n)}] (${DOMAINES[n.dom].label} — ${n.chemin.split(' › ').slice(-1)[0]})\n${(n.texte || n.fut).slice(0, 3500)}`).join('\n\n');
     const corps = {
       model: llm.model || undefined, temperature: 0.1, messages: [
@@ -2465,9 +2473,11 @@
         if (!r.ok) throw new Error('HTTP ' + r.status);
         txt = (await r.json()).choices[0].message.content;
       }
+      clearInterval(tic);
       if (seq !== askSeq) return;
       box.innerHTML = `<div class="gen legal">${esc(txt).replace(/\[([^\]]{1,20})\]/g, (m, x) => { const k = st.refGlobal.get(S.normNum(x.replace(/^Art\.\s*/, ''))); return k ? `<button class="ref" data-ref="${k[0].id}" data-open="${k[0].id}" style="cursor:pointer">[${esc(x)}]</button>` : m; })}</div>`;
     } catch (e) {
+      clearInterval(tic);
       /* Le cas de loin le plus fréquent, et celui qu'on ne devine pas : Albert refuse les appels
          venant d'une page web. Autant le dire, plutôt que de laisser chercher du côté de la clé. */
       const cors = !PONT.pret && /failed to fetch|networkerror|load failed/i.test(e.message || '');
