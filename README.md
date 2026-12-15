@@ -30,6 +30,7 @@ GPREV (Grist) ◄── le widget compare et met à jour les tables REG_ ◄─�
 | Élément | Rôle |
 |---|---|
 | `widget/` | Le widget Grist (navigation, recherche, commentaires, veille, mise à jour) |
+| `data/vigie.json.gz` | Le fond de la veille Vigie PREV (décisions de justice) |
 | `widget/data/` | Les textes à jour au 10/11/2026 (base LEGI du 09/11/2026), régénérés chaque matin |
 | `data/cibles.json` | Les textes suivis (identifiants Légifrance) |
 | `sync/` | Les scripts qui préparent les textes (Python + Node) |
@@ -114,6 +115,26 @@ L'onglet **Doctrine & guides** réunit guides pratiques et doctrines, découpés
 **Ajouter un document** : déposer le PDF dans le dossier `documents/` du dépôt (Add file → Upload files). La publication se relance seule et le document apparaît après quelques minutes. Facultatif : une entrée dans `documents/catalogue.json` pour fixer son code (affiché sur la tuile), son titre, sa catégorie, sa date d'édition et sa source. Les PDF scannés sont lus par OCR ; si le découpage automatique ne convient pas, `sections` dans le catalogue l'impose (voir l'exemple de la doctrine bois).
 
 Documents actuels : guide pratique type M (DGSCGC, déc. 2017), guide pratique type PS (DGSCGC, janv. 2018), doctrine CCDSA Gironde bâtiments bois > 8 m (nov. 2020), principes opérationnels à l'usage des exploitants (SDIS 33).
+
+## Vigie PREV France
+
+La tuile **Vigie PREV** de l'accueil ouvre une veille des **décisions de justice** utiles à la prévention incendie en ERP : avis et composition des commissions de sécurité, fermetures et police du maire, permis et autorisations de travaux, responsabilités, sanctions.
+
+- **Bordeaux en avant** : les décisions du tribunal administratif et de la cour administrative d'appel de Bordeaux, et celles qui citent la Gironde ou le SDIS 33, ont un bandeau dédié, un repère ★ et une section sur l'accueil.
+- **Tri** : chaque décision est lue en texte intégral et reçoit une pertinence (forte, moyenne, faible) et un ou plusieurs thèmes. Filtres par juridiction, année, thème, et recherche avec les synonymes métier ; les références (« CO 2 », « R. 143-22 ») s'ouvrent au survol comme dans les textes.
+- **Texte intégral** dans la page (décisions récentes) et **résumé par Albert** à la demande, avec le même pont que le mode Question.
+- **Sources, sans clé** : l'open data de la justice administrative (Conseil d'État depuis le 30/09/2021, CAA depuis le 31/03/2022, TA depuis le 30/06/2022) et la base **JADE** de la DILA (Conseil d'État et cours administratives d'appel) pour l'historique : toutes les décisions pertinentes depuis 2016, et avant 2016 celles publiées ou mentionnées au recueil Lebon. Les jugements de TA antérieurs à 2022 ne sont pas publiés en open data.
+- **Mise à jour** : chaque matin, avec le reste de la veille (`sync/vigie_prev.py maj`). Le fond historique est versionné dans `data/vigie.json.gz`.
+
+Pour reconstruire le fond (une fois, ou pour changer le filtre défini en tête de `sync/vigie_prev.py`) :
+
+```bash
+python -I sync/vigie_prev.py historique --depuis 2021-09-01   # justice administrative (≈ 1 h)
+python -I sync/vigie_prev.py jade --depuis 2016-01-01          # archive JADE, 1,2 Go lus en flux (≈ 1 h)
+python -I sync/vigie_prev.py publier                           # écrit widget/data/vigie.json
+```
+
+Le classement est une aide au tri : lisez toujours la décision avant de la citer. Conditions de réutilisation : licence Etalab 2.0 ; l'identité des magistrats n'est ni reprise ni utilisée.
 
 ## Ce qui est suivi
 

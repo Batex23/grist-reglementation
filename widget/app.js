@@ -602,6 +602,7 @@
     else if (view.v === 'planches') renderPlanches(view.q);
     else if (view.v === 'appl') renderAppl();
     else if (view.v === 'juris') renderJuris(view.q, view.sec, view.focus);
+    else if (view.v === 'vigie') renderVigie();
     renderTree();
   }
   window.addEventListener('popstate', (e) => { if (e.state) go(e.state, false); });
@@ -950,7 +951,11 @@
       return `<button class="sign dom-${d}" data-board="${d}"><b>${esc(DOMAINES[d].court)}</b>
         <span>${esc(DOMAINES[d].label)}</span>
         <small>${a.length.toLocaleString('fr-FR')} articles · dernière modification ${fmtDate(last)}${nf ? ` · ${nf} à venir` : ''}</small></button>`;
-    }).join('');
+    }).join('') + (st.vres ? `<button class="sign dom-VIGIE" data-vigie="1"><b>Vigie PREV</b><span>Décisions de justice · France</span>
+        <small>${st.vres.total.toLocaleString('fr-FR')} décisions depuis ${new Date(st.vres.depuis).getFullYear()} · ★ ${st.vres.locaux} à Bordeaux &amp; Gironde${st.vres.mois ? ` · ${st.vres.mois} ce mois-ci` : ''}</small></button>` : '');
+    const vloc = st.vres && st.vres.derniers_locaux.length
+      ? `<section class="vhome"><h2>★ Vigie PREV — Bordeaux &amp; Gironde</h2><ul class="list">${st.vres.derniers_locaux.map((d) => `<li class="dom-VIGIE"><button data-vgoid="${esc(d.id)}"><span class="mini">${esc(d.id.split('-')[0].replace(/\d+$/, ''))}</span><span>${esc(d.jn)} · ${esc(fmtDate(d.d))}<span class="sub">${esc(d.th.filter((x) => x !== 'Autre').join(' · ') || 'Prévention ERP')} — pertinence ${esc(d.nv.toLowerCase())}</span></span></button></li>`).join('')}</ul></section>`
+      : '';
     const tools = [
       st.appl ? `<button class="tool" data-appl="1"><b>Réglementation applicable</b><span>effectif, dégagements, extraction par type et catégorie</span></button>` : '',
       st.illus && st.illus.length ? `<button class="tool" data-planches="1"><b>Schémas</b><span>${st.illus.length} planches illustrées</span></button>` : '',
@@ -964,6 +969,7 @@
       <div class="cols">
         <section><h2>Changements à venir</h2>${fut.length ? `<ul class="list">${fut.slice(0, 12).map((n) => li(n, 'Nouvelle rédaction au ' + fmtDate(n.futDate))).join('')}</ul>` : '<p class="hint">Aucune modification programmée.</p>'}</section>
         <section><h2>Modifiés récemment</h2><ul class="list">${rec.map((n) => li(n, 'En vigueur depuis le ' + fmtDate(n.depuis))).join('')}</ul></section>
+        ${vloc}
         <section><h2>Derniers commentaires</h2>${lastCm.length ? `<ul class="list">${lastCm.map((c) => { const n = st.byRow.get(c.art); return n ? li(n, `<span class="hwho">${avatar(agentOf(c), c.auteur, 20)}<b>${esc(authorName(c))}</b></span> ${esc(cmtPlain(c.texte).slice(0, 90))}`) : ''; }).join('')}</ul>` : '<p class="hint">Aucun commentaire pour l’instant. Ouvrez un article et ajoutez le premier.</p>'}</section>
       </div>
       <nav class="tools" aria-label="Outils">${tools}</nav></div>`;
@@ -1176,6 +1182,154 @@
     const inp = $('#jq'); inp.addEventListener('input', debounce(() => { st.view.q = inp.value; st.view.focus = null; renderJuris(inp.value, st.view.sec).then(() => { const i = $('#jq'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }); }, 250));
     $('#read').scrollTop = 0;
     if (focus != null) { const el = $('#jd-' + focus); if (el) el.scrollIntoView({ block: 'center' }); }
+  }
+
+  // ------------------------------------------------------------------ Vigie PREV France (veille des décisions de justice)
+  /* Données préparées chaque matin par sync/vigie_prev.py : data/vigie.json (chargé à l'ouverture de la vue)
+     et data/vigie-resume.json (tuile d'accueil). Bordeaux (TA / CAA) et Gironde sont mis en avant. */
+  const VJA = 'https://opendata.justice-administrative.fr/recherche/api/';
+  const vLocal = (d) => d.bdx || d.gir;
+  const vLocLbl = (d) => (d.bdx ? 'Bordeaux' : d.gir ? 'Gironde' : '');
+  async function vigieLoad() {
+    if (!st.vigie) {
+      st.vigie = await fetch('data/vigie.json', { cache: 'no-cache' }).then((r) => r.json()).catch(() => null);
+      if (st.vigie) {
+        st.vIdx = new S.Index(st.vigie.decisions.map((d, i) => ({ key: i, fields: { num: d.n || '', path: d.jn + ' ' + d.th.join(' '), body: d.x + ' ' + (d.som || ''), extra: (d.dp || '') + ' ' + d.ix.join(' ') } })));
+      }
+    }
+    return st.vigie;
+  }
+  function vigieFiltres() {
+    const v = st.view;
+    return { q: v.q || '', nv: v.nv || 'FM', th: v.th || '', jur: v.jur || '', an: v.an || '', lim: v.lim || 40 };
+  }
+  function vigieCard(d, i, terms, compact) {
+    const loc = vLocLbl(d);
+    const hl = (t) => (terms ? S.highlight(t, terms) : esc(t));
+    const actions = [
+      d.src === 'JA' ? `<button class="linkish" data-vfull="${i}">Texte intégral</button>` : '',
+      `<button class="linkish" data-vsum="${i}">Résumer avec Albert</button>`,
+      `<a href="${esc(d.u)}" target="_blank" rel="noopener">Ouvrir la décision ↗</a>`,
+    ].join('');
+    return `<article class="vd${vLocal(d) ? ' loc' : ''}" id="vd-${i}">
+      <header><time>${esc(fmtDate(d.d))}</time><b>${esc(d.jn)}</b><span class="vn">n° ${esc(d.n)}</span>
+        ${loc ? `<span class="vpill vloc">${loc}</span>` : ''}<span class="vpill nv-${d.nv}">${esc(d.nv)}</span>
+        ${d.th.filter((t) => t !== 'Autre').map((t) => `<span class="vpill">${esc(t)}</span>`).join('')}
+        ${d.pub === 'A' ? '<span class="vpill vleb" title="Publié au recueil Lebon">Lebon</span>' : d.pub === 'B' ? '<span class="vpill vleb" title="Mentionné aux tables du recueil Lebon">Tables</span>' : ''}</header>
+      ${d.som && !compact ? `<p class="vsom"><b>Titrage Lebon :</b> ${hl(d.som)}</p>` : ''}
+      <p class="vx legal">${hl(compact ? d.x.slice(0, 320) + (d.x.length > 320 ? '…' : '') : d.x)}</p>
+      ${!compact && d.dp ? `<details class="vdp"><summary>Solution du juge${d.sol ? ' : ' + esc(d.sol) : ''}</summary><div class="legal">${esc(d.dp).replace(/\n/g, '<br>')}</div></details>` : ''}
+      ${compact ? '' : `<div class="vsum" hidden></div><div class="vfull legal" hidden></div>`}
+      <footer>${compact ? `<button class="linkish" data-vgo="${i}">Lire la fiche</button><a href="${esc(d.u)}" target="_blank" rel="noopener">Décision ↗</a>` : actions}</footer>
+    </article>`;
+  }
+  async function renderVigie() {
+    setSide(false);
+    $('#read').className = 'pane readpane';
+    if (!st.vigie) $('#read').innerHTML = '<div class="home vigie"><h1>Vigie PREV France</h1><p class="hint">Chargement des décisions…</p></div>';
+    const V = await vigieLoad();
+    if (!V) { $('#read').innerHTML = '<div class="home vigie"><h1>Vigie PREV France</h1><p class="hint">Veille indisponible pour le moment.</p></div>'; return; }
+    const D = V.decisions;
+    if (st.view.focusId) { st.view.focus = D.findIndex((d) => d.id === st.view.focusId); st.view.focusId = null; if (st.view.focus < 0) st.view.focus = null; }
+    const f = vigieFiltres();
+    const terms = f.q.trim() ? S.buildQuery(f.q, st.syn).terms : null;
+    let idx = D.map((d, i) => i);
+    if (terms) { const sc = st.vIdx.score(terms); idx = idx.filter((i) => sc[i] > 0); }
+    idx = idx.filter((i) => {
+      const d = D[i];
+      if (f.nv === 'F' && d.nv !== 'Fort') return false;
+      if (f.nv === 'FM' && d.nv === 'Faible') return false;
+      if (f.th && !d.th.includes(f.th)) return false;
+      if (f.an && !d.d.startsWith(f.an)) return false;
+      if (f.jur === 'LOC' && !vLocal(d)) return false;
+      if (f.jur === 'CE' && d.jc !== 'CE') return false;
+      if (f.jur === 'CAA' && !/^CAA/.test(d.jc)) return false;
+      if (f.jur === 'TA' && !/^TA/.test(d.jc)) return false;
+      return true;
+    });
+    const locaux = D.map((d, i) => i).filter((i) => vLocal(D[i]) && D[i].nv !== 'Faible');
+    const annees = [...new Set(D.map((d) => d.d.slice(0, 4)))].sort().reverse();
+    const themes = ['Fermeture / police', 'Urbanisme (PC / AT)', 'Responsabilité', 'Exploitation / sanctions', 'Pénal'];
+    const sel = (id, val, opts) => `<select id="${id}">${opts.map(([v, l]) => `<option value="${esc(v)}"${v === val ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+    const filtre = !!(f.q || f.th || f.jur || f.an || f.nv !== 'FM');
+    $('#read').innerHTML = `<div class="home vigie">
+      <h1>Vigie PREV France</h1>
+      <p class="lead">Les décisions de justice qui intéressent la prévention incendie en ERP : commissions de sécurité, avis, fermetures, permis et autorisations de travaux, responsabilités.
+        ${D.length.toLocaleString('fr-FR')} décisions depuis ${esc(fmtDate(V.periode[0]))}${V.anciens ? ` (et ${V.anciens} grands arrêts plus anciens publiés au Lebon)` : ''}, mises à jour chaque matin (dernière : ${esc(fmtDate(V.maj))}).</p>
+      ${!filtre && locaux.length ? `<section class="vbdx"><h2>Bordeaux &amp; Gironde <small>${locaux.length} décisions</small></h2>
+        <p class="hint">Tribunal administratif et cour administrative d'appel de Bordeaux, et décisions qui citent la Gironde ou le SDIS 33.</p>
+        <div class="vgrid">${locaux.slice(0, 4).map((i) => vigieCard(D[i], i, null, true)).join('')}</div>
+        <button class="linkish" data-vjur="LOC">Voir les ${locaux.length} décisions locales</button></section>` : ''}
+      <div class="vfilters">
+        <input id="vq" type="search" placeholder="Rechercher : avis défavorable, hôtel, fermeture, type L, sous-commission…" value="${esc(f.q)}" aria-label="Rechercher dans la veille">
+        ${sel('vjur', f.jur, [['', 'Toutes juridictions'], ['LOC', '★ Bordeaux & Gironde'], ['CE', "Conseil d'État"], ['CAA', "Cours d'appel (CAA)"], ['TA', 'Tribunaux (TA)']])}
+        ${sel('vnv', f.nv, [['FM', 'Pertinence forte et moyenne'], ['F', 'Pertinence forte'], ['T', 'Toutes']])}
+        ${sel('van', f.an, [['', 'Toutes années'], ...annees.map((a) => [a, a])])}
+      </div>
+      <div class="jchips"><button class="jchip" data-vth="" aria-pressed="${!f.th}">Tous thèmes</button>${themes.map((t) => `<button class="jchip" data-vth="${esc(t)}" aria-pressed="${t === f.th}">${esc(t)}</button>`).join('')}</div>
+      <p class="hint">${idx.length.toLocaleString('fr-FR')} décision${idx.length > 1 ? 's' : ''}${filtre ? ' pour ces filtres' : ''}. ${esc(V.sources)}. Les résumés et le classement sont une aide au tri : lisez la décision avant de la citer.</p>
+      ${idx.slice(0, f.lim).map((i) => vigieCard(D[i], i, terms, false)).join('') || '<p class="hint">Aucune décision ne correspond.</p>'}
+      ${idx.length > f.lim ? `<button class="linkish vmore" data-vmore="1">Afficher ${Math.min(40, idx.length - f.lim)} de plus (${idx.length - f.lim} restantes)</button>` : ''}
+    </div>`;
+    document.querySelectorAll('.vigie .vx, .vigie .vsom').forEach((el) => linkify(el, { legitext: '' }));
+    const inp = $('#vq');
+    inp.addEventListener('input', debounce(() => { st.view.q = inp.value; st.view.lim = 40; renderVigie().then(() => { const i = $('#vq'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }); }, 300));
+    for (const [id, k] of [['vjur', 'jur'], ['vnv', 'nv'], ['van', 'an']]) $('#' + id).addEventListener('change', (e) => { st.view[k] = e.target.value; st.view.lim = 40; renderVigie(); });
+    if (st.view.focus != null) { const el = $('#vd-' + st.view.focus); if (el) { el.classList.add('focus'); el.scrollIntoView({ block: 'center' }); } }
+    else if (!st.view.keepScroll) $('#read').scrollTop = 0;
+    st.view.keepScroll = false;
+  }
+  /* Texte intégral, lu directement dans l'open data de la justice administrative */
+  async function vigieTexte(d) {
+    if (d._txt) return d._txt;
+    const r = await fetch(VJA + encodeURIComponent(`testView/openData/unHighlight/${d.xml}/${d.jc}/${d.n}`).replace(/%2F/g, '/'));
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const j = await r.json();
+    const h = j.decisions.body.hits.hits[0];
+    d._txt = ((h && h._source.paragraph) || '').split('$$$').map((x) => x.trim()).filter(Boolean);
+    return d._txt;
+  }
+  async function vigieFull(i, btn) {
+    const d = st.vigie.decisions[i]; const box = $(`#vd-${i} .vfull`);
+    if (!box.hidden) { box.hidden = true; btn.textContent = 'Texte intégral'; return; }
+    btn.textContent = 'Chargement…';
+    try {
+      const paras = await vigieTexte(d);
+      box.innerHTML = paras.map((p) => `<p>${esc(p)}</p>`).join('');
+      const terms = st.view.q ? S.buildQuery(st.view.q, st.syn).terms : null;
+      linkify(box, { legitext: '' }); if (terms) markTerms(box, terms);
+      box.hidden = false; btn.textContent = 'Masquer le texte';
+    } catch (e) { btn.textContent = 'Texte intégral'; toast('Texte indisponible : ' + (e.message || e)); }
+  }
+  async function vigieResume(i, btn) {
+    const d = st.vigie.decisions[i]; const box = $(`#vd-${i} .vsum`);
+    const llm = store.get('llm', {});
+    if (!PONT.pret && !(llm.url && llm.key)) { toast('Albert n’est pas configuré : roue dentée → Réglages'); return; }
+    btn.disabled = true; box.hidden = false; box.innerHTML = '<p class="hint">Albert lit la décision…</p>';
+    let contenu = `${d.jn}, ${fmtDate(d.d)}, n° ${d.n}\n`;
+    try { if (d.src === 'JA') contenu += (await vigieTexte(d)).join('\n').slice(0, 14000); } catch (e) { /* on se contente des extraits */ }
+    if (contenu.length < 500) contenu += `${d.som ? 'Analyse : ' + d.som + '\n' : ''}Extrait : ${d.x}\nDispositif : ${d.dp}`;
+    const corps = {
+      model: llm.model || undefined, temperature: 0.1, messages: [
+        { role: 'system', content: "Tu es juriste spécialisé en prévention incendie des établissements recevant du public (ERP) et tu écris pour des préventionnistes de SDIS. À partir de la décision fournie, et d'elle seule, donne en français : 1) Les faits et la question posée (2 phrases) ; 2) La solution du juge (1 à 2 phrases) ; 3) À retenir pour un préventionniste ou une commission de sécurité (2 phrases). Cite les articles du règlement de sécurité ou du CCH entre crochets s'ils figurent dans la décision. N'invente rien." },
+        { role: 'user', content: contenu },
+      ],
+    };
+    try {
+      let txt;
+      if (PONT.pret) txt = await pontChat(corps);
+      else {
+        const r = await fetch(llm.url, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + llm.key }, body: JSON.stringify(corps) });
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        txt = (await r.json()).choices[0].message.content;
+      }
+      box.innerHTML = `<div class="gen legal">${esc(txt).replace(/\n/g, '<br>')}</div><p class="hint">Résumé rédigé par Albert à partir de la décision : à vérifier avant diffusion.</p>`;
+      linkify(box, { legitext: '' });
+    } catch (e) {
+      const cors = !PONT.pret && /failed to fetch|networkerror|load failed/i.test(e.message || '');
+      box.innerHTML = `<p class="hint">${cors ? "Albert refuse les appels venant d'une page web : installez le script « Albert — pont » (voir les réglages)." : 'Albert n’a pas répondu (' + esc(e.message) + ').'}</p>`;
+    }
+    btn.disabled = false;
   }
 
   // ------------------------------------------------------------------ réglementation applicable (extraction par type et catégorie)
@@ -2555,6 +2709,14 @@
     if (d.planches) { go({ v: 'planches' }); return; }
     if (d.appl) { go({ v: 'appl' }); return; }
     if (d.juris) { go({ v: 'juris' }); return; }
+    if (d.vigie) { go({ v: 'vigie' }); return; }
+    if (d.vgoid) { go({ v: 'vigie', jur: 'LOC', nv: 'T', focusId: d.vgoid }); return; }
+    if (d.vgo != null) { go({ v: 'vigie', jur: 'LOC', nv: 'T', focus: +d.vgo }); return; }
+    if (d.vjur != null) { Object.assign(st.view, { jur: d.vjur, lim: 40, focus: null }); renderVigie(); return; }
+    if (d.vth != null) { Object.assign(st.view, { th: d.vth, lim: 40, focus: null }); renderVigie(); return; }
+    if (d.vmore) { st.view.lim = (st.view.lim || 40) + 40; st.view.keepScroll = true; const y = $('#read').scrollTop; await renderVigie(); $('#read').scrollTop = y; return; }
+    if (d.vfull != null) { vigieFull(+d.vfull, t); return; }
+    if (d.vsum != null) { vigieResume(+d.vsum, t); return; }
     if (d.jfocus != null) { go({ v: 'juris', q: d.jq || '', focus: +d.jfocus }); return; }
     if (d.jall != null) { go({ v: 'juris', q: d.jall }); return; }
     if (d.jsec != null) { st.view.sec = d.jsec; renderJuris(st.view.q, d.jsec); return; }
@@ -2821,6 +2983,7 @@
     if (!st.appl) st.appl = await fetch('data/applicable.json', { cache: 'no-cache' }).then((r) => r.json()).catch(() => null);
     if (!st.juris) st.juris = await fetch('data/jurisprudence.json', { cache: 'no-cache' }).then((r) => r.json()).catch(() => null);
     jurisIndex();
+    if (!st.vres) st.vres = await fetch('data/vigie-resume.json', { cache: 'no-cache' }).then((r) => r.json()).catch(() => null);
     const data = await fetchAll();
     ingest(data);
     await loadUserIllus(data.sch);
