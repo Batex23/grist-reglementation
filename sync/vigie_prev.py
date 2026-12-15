@@ -576,13 +576,18 @@ CONSIGNE_IA = (
     "préventionnistes du SDIS de la Gironde. On te donne une décision de justice française (extraits). "
     "Réponds UNIQUEMENT par un objet JSON :\n"
     '{"r": "2 phrases au plus : les faits utiles et ce que le juge décide, en langage clair, sans numéros de dossier",\n'
-    ' "a": "1 à 2 phrases : ce qu\'un préventionniste ou une commission de sécurité doit en retenir ; \'\' si rien",\n'
+    ' "a": "1 à 2 phrases : ce qu\'un préventionniste ou une commission de sécurité doit en retenir (chaîne vide s\'il n\'y a rien)",\n'
     ' "e": "type d\'établissement en quelques mots (ex. hôtel, ERP type L 3e catégorie, école, EHPAD) ou \'\'",\n'
     ' "l": "commune et département de l\'affaire, ex. Mérignac (Gironde) ; \'\' si inconnu",\n'
     ' "p": 0, 1, 2 ou 3 = intérêt pour le service prévention (0 hors sujet : accessibilité seule, urbanisme sans '
     'sécurité incendie, statut des agents… ; 3 = apport important sur les commissions, avis, fermetures, '
     'responsabilité incendie)}\n'
-    "Ne cite pas les noms des personnes physiques. N'invente rien qui ne figure pas dans le texte."
+    "Types d'ERP : J structures pour personnes âgées ou handicapées, L salles de spectacles et de réunion, "
+    "M magasins, N restaurants et débits de boissons, O hôtels et hébergement, P salles de danse et de jeux, "
+    "R enseignement et colonies, S bibliothèques, T expositions, U soins, V culte, W bureaux, X sport couvert, "
+    "Y musées, PA plein air, CTS chapiteaux, SG structures gonflables, GA gares, OA hôtels-restaurants d'altitude, "
+    "REF refuges, PS parcs de stationnement couverts. N'indique un type que si tu en es sûr.\n"
+    "Ne cite pas les noms des personnes physiques ni des sociétés. N'invente rien qui ne figure pas dans le texte."
 )
 
 
@@ -595,6 +600,9 @@ def lire_ia(contenu):
     except json.JSONDecodeError:
         return None
     out = {k: str(j.get(k, "") or "").strip() for k in ("r", "a", "e", "l")}
+    for k in ("a", "e", "l"):  # « '' si rien », « aucun »… recopiés par le modèle = champ vide
+        if re.fullmatch(r"['\"’ ]*(si rien|rien|aucune?|néant|n/?a|inconnu|non précisé)?['\"’ .]*", out[k], re.I):
+            out[k] = ""
     try:
         out["p"] = max(0, min(3, int(j.get("p", 1))))
     except (TypeError, ValueError):
