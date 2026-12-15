@@ -139,6 +139,118 @@ def extrait(texte, taille=650):
     return re.sub(r"\s+", " ", texte[:taille]).strip()
 
 
+# ------------------------------------------------------------------ localisation : la Gironde, et elle seule
+# Le TA et la CAA de Bordeaux jugent aussi la Dordogne, le Lot-et-Garonne, la Charente-Maritime… : le tribunal
+# ne dit pas où est l'affaire. On cherche le lieu dans le texte : commune de Gironde, préfet ou SDIS de la Gironde.
+def _communes():
+    with open(os.path.join(RACINE, "data", "communes-gironde.json"), encoding="utf-8") as f:
+        noms = json.load(f)
+    alt = "|".join(re.escape(sans_accents(n)).replace(r"\-", "[- ]").replace(r"\ ", "[- ]")
+                   for n in sorted(noms, key=len, reverse=True))
+    ctx = (r"(?:commune|maire|ville|mairie|conseil municipal|territoire|situee?s?|sise?s?|implantee?s?|localisee?s?|"
+           r"exploite|etablissement)\s+(?:de |d'|du |des |a |au |aux |sur |la commune de )?(?:la |le |l'|les )?")
+    return re.compile(ctx + r"(" + alt + r")\b"), {sans_accents(n): n for n in noms}
+
+
+COMMUNES_RX, COMMUNES = None, {}
+GIRONDE_FORT = r"\bgironde\b|sdis ?33\b|bordeaux metropole|prefete? de la gironde"
+
+
+def localiser(texte, code):
+    """→ (1 si l'affaire se passe en Gironde, commune girondine citée ou '')."""
+    global COMMUNES_RX, COMMUNES
+    if COMMUNES_RX is None:
+        COMMUNES_RX, COMMUNES = _communes()
+    t = sans_accents(texte)
+    m = COMMUNES_RX.search(t)
+    commune = COMMUNES.get(m.group(1).replace(" ", "-"), COMMUNES.get(m.group(1), m.group(1).title())) if m else ""
+    if re.search(GIRONDE_FORT, t):
+        return 1, commune
+    # une commune girondine seule suffit si l'affaire passe par Bordeaux (homonymes ailleurs en France)
+    if commune and (code in ("TA33", "CAA33") or "bordeaux" in t):
+        return 1, commune
+    return 0, ""
+
+
+def corpus_ia(texte, pts, longueur=5000):
+    """Ce qu'on donne à lire à l'IA : les faits, les passages « prévention », la solution."""
+    debut = texte
+    m = re.search(r"(consid[ée]rant ce qui suit|consid[ée]rant que)", texte, re.I)
+    faits = texte[m.end():m.end() + 1800] if m else texte[:1800]
+    autres = points_erp(texte, nb=6, longueur=700)
+    return ("FAITS : " + re.sub(r"\s+", " ", faits) + "\nPASSAGES PRÉVENTION :\n- " + "\n- ".join(autres or pts)
+            + "\nDISPOSITIF : " + dispositif(texte, 900))[:longueur]
+
+
+# Phrases « ERP » : ce qui concerne la prévention, et rien d'autre (pas le PLU, la procédure…)
+DEBUT_MOTIFS = re.compile(r"consid[ée]rant ce qui suit|consid[ée]rant que|sur (le bien-fond[ée]|la l[ée]galit[ée]|les conclusions)", re.I)
+PARTIES = re.compile(r"\b(soutien(t|nent)|fai(t|sent) valoir|font valoir|demande(nt)? au tribunal|demande(nt)? (à|a) la cour|conclu(t|ent) au rejet)\b", re.I)
+PROCEDURE = re.compile(r"article l\. ?761-1|frais (irr[ée]p[ée]tibles|du litige)|aide juridictionnelle|enregistr[ée]e? (le|au greffe)", re.I)
+
+
+def _phrases(texte):
+    """Découpe en phrases, avec leur position (0 → 1) dans la décision."""
+    out, n = [], max(len(texte), 1)
+    pos = 0
+    for para in texte.split("\n"):
+        morceaux = []
+        for ph in re.split(r"(?<=[.;:])\s+(?=(?:[«\"]\s*)?[A-ZÉÈÀÂ0-9])|\s+(?=-\s)", para):
+            # « article L. 122-3 », « n° 2 » : l'abréviation ne termine pas la phrase
+            if morceaux and re.search(r"(\b[LRDA]|\bart|n°|\bal|\bp|\bch)\.$", morceaux[-1]):
+                morceaux[-1] += " " + ph
+            else:
+                morceaux.append(ph)
+        for ph in morceaux:
+            ph = re.sub(r"\s+", " ", ph).strip(" -•◦*·")
+            if len(ph) > 40:
+                out.append((ph, texte.find(ph[:40], pos) / n if ph[:40] in texte else pos / n))
+        pos += len(para) + 1
+    return out
+
+
+def points_erp(texte, nb=3, longueur=420):
+    """Les phrases qui parlent de prévention / ERP, raisonnement du juge en priorité, dans l'ordre du texte."""
+    m = DEBUT_MOTIFS.search(texte)
+    debut_motifs = m.start() / max(len(texte), 1) if m else 0.0
+    notes = []
+    for i, (ph, pos) in enumerate(_phrases(texte)):
+        t = sans_accents(ph)
+        sc = 0
+        for lib, motif, poids in INDICES[:-1]:
+            if re.search(motif, t):
+                sc += poids
+        if sc < 3 or PROCEDURE.search(ph):
+            continue
+        if not any(re.search(mo, t) for lib, mo, _ in INDICES if lib in COEUR | {"Fermeture", "Avis défavorable", "Visite de sécurité", "SDIS / préventionniste"}):
+            continue
+        if re.match(r"(vu )?(le |la |l'|les )(code|arrete|loi|decret|ordonnance|circulaire)\b", t) and len(ph) < 260:
+            continue  # ligne des visas
+        if ph.lstrip().startswith(("«", '"', "1°", "2°", "3°")):
+            sc -= 6  # citation d'un texte ou conclusions numérotées
+        elif "»" in ph and "«" not in ph:
+            sc -= 6  # fin d'une citation commencée plus haut
+        if re.match(r"(aux termes|selon|en vertu) (de|des|du) ", t) and "«" in ph:
+            sc -= 2  # début d'une citation
+        if pos >= debut_motifs:
+            sc += 3  # le juge parle
+        if PARTIES.search(ph):
+            sc -= 3  # thèse d'une partie
+        if re.match(r"(aux termes|selon|en vertu) (de|des|du) l'article", t):
+            sc -= 1  # simple citation d'un texte
+        if len(ph) > longueur:
+            ph = ph[:longueur].rsplit(" ", 1)[0] + "…"
+        if sc >= 3:
+            notes.append((sc, i, ph))
+    choix = sorted(sorted(notes, key=lambda x: -x[0])[:nb], key=lambda x: x[1])
+    vus, out = set(), []
+    for _, _, ph in choix:
+        k = sans_accents(ph)[:80]
+        if k not in vus:
+            vus.add(k)
+            out.append(ph)
+    return out
+
+
 def dispositif(texte, taille=700):
     m = list(re.finditer(r"(D\s*[ÉE]\s*C\s*I\s*D\s*E|O\s*R\s*D\s*O\s*N\s*N\s*E|PAR CES MOTIFS)\s*:?", texte))
     if not m:
@@ -192,8 +304,8 @@ def ja_fiche(src, texte):
         "t": src.get("Type_Decision", ""), "n": src.get("Numero_Dossier", ""), "pub": src.get("Code_Publication", ""),
         "sc": sc, "nv": niveau(sc), "th": th, "ix": ix,
         "bdx": 1 if code in ("TA33", "CAA33") else 0, "gir": 1 if gir else 0,
-        "x": extrait(texte), "dp": dispositif(texte), "u": f"{JA_LIEN}/{code}/{idx}",
-    }
+        "x": extrait(texte), "pts": points_erp(texte), "dp": dispositif(texte), "u": f"{JA_LIEN}/{code}/{idx}",
+    } | dict(zip(("gir", "com"), localiser(texte, code)))
 
 
 def ja_periode(debut, fin, connus, fils=4):
@@ -295,7 +407,7 @@ def jade(depuis, connus, url=None):
                 "n": balise(xml, "NUMERO"), "pub": pub, "sol": balise(xml, "SOLUTION"),
                 "sc": sc, "nv": niveau(sc), "th": th, "ix": ix,
                 "bdx": 1 if code == "CAA33" else 0, "gir": 1 if gir else 0,
-                "x": extrait(texte), "dp": dispositif(texte), "som": re.sub(r"\s+", " ", som)[:1500],
+                "x": extrait(texte), "pts": points_erp(texte), "dp": dispositif(texte), "som": re.sub(r"\s+", " ", som)[:1500],
                 "u": f"https://www.legifrance.gouv.fr/ceta/id/{ident}",
             })
             connus.add(k)
@@ -327,7 +439,14 @@ def fusion(*listes):
             if prev is None or (prev["src"] == "JADE" and f["src"] == "JA"):
                 if prev is not None and prev.get("som") and not f.get("som"):
                     f["som"] = prev["som"]
+                if prev is not None and prev.get("ia") and not f.get("ia"):
+                    f["ia"] = prev["ia"]
                 par[f["id"]] = f
+            elif f.get("ia") and not prev.get("ia"):
+                prev["ia"] = f["ia"]
+                for k in ("gir", "com", "pts"):
+                    if k in f:
+                        prev[k] = f[k]
     return list(par.values())
 
 
@@ -361,6 +480,20 @@ def cmd_jade():
     log(f"Fond JADE : +{len(ajout)} décisions")
 
 
+PUBLIE = "https://batex23.github.io/grist-reglementation/data/vigie.json"
+
+
+def resumes_publies():
+    """Résumés déjà en ligne : filet de sécurité si le cache GitHub a été vidé (on ne refait pas le travail)."""
+    try:
+        doc = http_json(os.environ.get("VIGIE_PUBLIE") or PUBLIE, delai=120)
+    except Exception as e:
+        log(f"   (résumés publiés indisponibles : {e})")
+        return {}
+    return {f["id"]: {k: f[k] for k in ("ia", "gir", "com", "pts") if k in f}
+            for f in doc.get("decisions", []) if f.get("ia")}
+
+
 def cmd_maj():
     fond, maj = lire(FOND), lire(MAJ)
     tout = fusion(fond, maj)
@@ -368,7 +501,18 @@ def cmd_maj():
     dates = [f["d"] for f in tout if f["src"] == "JA"]
     depuis = (dt.date.fromisoformat(max(dates)) if dates else dt.date.today()) - dt.timedelta(days=30)
     nouveaux = ja_periode(depuis.isoformat(), dt.date.today().isoformat(), connus)
-    ecrire(MAJ, fusion(maj, nouveaux))
+    maj = fusion(maj, nouveaux)
+    sans = [f for f in maj if not f.get("ia")]
+    if sans:
+        publies = resumes_publies()
+        n = 0
+        for f in sans:
+            if f["id"] in publies:
+                f.update(publies[f["id"]])
+                n += 1
+        if n:
+            log(f"   {n} résumé(s) repris de la version en ligne")
+    ecrire(MAJ, maj)
     log(f"Mise à jour : +{len(nouveaux)} décisions")
     cmd_publier()
 
@@ -392,6 +536,188 @@ def cmd_relocaliser():
     log(f"Repère Gironde corrigé sur {n} décision(s)")
 
 
+def cmd_points():
+    """(Re)calcule les phrases « ERP » de tout le fond : relit les textes (open data, puis archive JADE)."""
+    fond = lire(FOND)
+    ja = [f for f in fond if f["src"] == "JA" and "pts" not in f]
+    log(f"Open data : {len(ja)} décisions à relire")
+
+    def un(f):
+        try:
+            f["pts"] = points_erp(ja_texte({"Identification": f["xml"] + ".xml", "Code_Juridiction": f["jc"], "Numero_Dossier": f["n"]}))
+        except Exception as e:
+            log(f"   ! {f['id']} : {e}")
+        time.sleep(PAUSE)
+
+    with cf.ThreadPoolExecutor(4) as ex:
+        list(ex.map(un, ja))
+    ecrire(FOND, fond)
+    jade_ids = {f["u"].rsplit("/", 1)[-1]: f for f in fond if f["src"] == "JADE" and "pts" not in f}
+    if jade_ids and "--sans-jade" not in sys.argv:
+        log(f"JADE : {len(jade_ids)} décisions à relire dans l'archive")
+        with request.urlopen(request.Request(jade_url_globale(), headers={"User-Agent": UA}), timeout=300) as r:
+            tf = tarfile.open(fileobj=r, mode="r|gz")
+            for m in tf:
+                ident = m.name.rsplit("/", 1)[-1].replace(".xml", "")
+                if m.isfile() and ident in jade_ids:
+                    xml = tf.extractfile(m).read().decode("utf-8", "replace")
+                    jade_ids.pop(ident)["pts"] = points_erp(jade_texte(xml))
+                    if not jade_ids:
+                        break
+        ecrire(FOND, fond)
+    log("Phrases ERP calculées")
+
+
+TEXTES = os.path.join(RACINE, "cache", "vigie_textes.json.gz")  # corpus pour l'IA (non publié)
+
+# Consigne commune aux résumés (Albert chaque matin ; même format pour l'historique)
+CONSIGNE_IA = (
+    "Tu es juriste en prévention incendie des établissements recevant du public (ERP) et tu écris pour les "
+    "préventionnistes du SDIS de la Gironde. On te donne une décision de justice française (extraits). "
+    "Réponds UNIQUEMENT par un objet JSON :\n"
+    '{"r": "2 phrases au plus : les faits utiles et ce que le juge décide, en langage clair, sans numéros de dossier",\n'
+    ' "a": "1 à 2 phrases : ce qu\'un préventionniste ou une commission de sécurité doit en retenir ; \'\' si rien",\n'
+    ' "e": "type d\'établissement en quelques mots (ex. hôtel, ERP type L 3e catégorie, école, EHPAD) ou \'\'",\n'
+    ' "l": "commune et département de l\'affaire, ex. Mérignac (Gironde) ; \'\' si inconnu",\n'
+    ' "p": 0, 1, 2 ou 3 = intérêt pour le service prévention (0 hors sujet : accessibilité seule, urbanisme sans '
+    'sécurité incendie, statut des agents… ; 3 = apport important sur les commissions, avis, fermetures, '
+    'responsabilité incendie)}\n'
+    "Ne cite pas les noms des personnes physiques. N'invente rien qui ne figure pas dans le texte."
+)
+
+
+def lire_ia(contenu):
+    m = re.search(r"\{.*\}", contenu or "", re.S)
+    if not m:
+        return None
+    try:
+        j = json.loads(m.group(0))
+    except json.JSONDecodeError:
+        return None
+    out = {k: str(j.get(k, "") or "").strip() for k in ("r", "a", "e", "l")}
+    try:
+        out["p"] = max(0, min(3, int(j.get("p", 1))))
+    except (TypeError, ValueError):
+        out["p"] = 1
+    return out if out["r"] else None
+
+
+def albert(corpus, entete):
+    cle_api = os.environ.get("ALBERT_API_KEY")
+    corps = json.dumps({
+        "model": os.environ.get("ALBERT_MODEL") or "openweight-large", "temperature": 0.1,
+        "messages": [{"role": "system", "content": CONSIGNE_IA}, {"role": "user", "content": entete + "\n\n" + corpus}],
+    }).encode("utf-8")
+    url = (os.environ.get("ALBERT_URL") or "https://albert.api.etalab.gouv.fr/v1").rstrip("/") + "/chat/completions"
+    req = request.Request(url, data=corps, method="POST",
+                          headers={"Authorization": f"Bearer {cle_api}", "Content-Type": "application/json", "User-Agent": UA})
+    with request.urlopen(req, timeout=180) as r:
+        return lire_ia(json.loads(r.read().decode("utf-8"))["choices"][0]["message"]["content"])
+
+
+def cmd_resumer():
+    """Résume avec Albert les décisions qui n'ont pas de résumé (Gironde et pertinence forte d'abord).
+    Nécessite le secret ALBERT_API_KEY ; sans lui, ne fait rien."""
+    if not os.environ.get("ALBERT_API_KEY"):
+        log("Résumés : pas de clé ALBERT_API_KEY, étape ignorée")
+        return
+    maxi = int(arg("--max", os.environ.get("VIGIE_RESUMES_MAX") or "150"))
+    fond, maj = lire(FOND), lire(MAJ)
+    tout = fusion(fond, maj)
+    textes = lire_dict(TEXTES)
+    a_faire = [f for f in tout if not f.get("ia")]
+    recent = (dt.date.today() - dt.timedelta(days=90)).isoformat()
+    # d'abord les nouveautés, puis la Gironde, puis par pertinence ; l'historique se résorbe ensuite jour après jour
+    a_faire.sort(key=lambda f: (f["d"] >= recent, f.get("gir", 0), {"Fort": 2, "Moyen": 1}.get(f["nv"], 0), f["d"]),
+                 reverse=True)
+    faits, echecs = [], 0
+    for f in a_faire[:maxi]:
+        corpus = (textes.get(f["id"]) or {}).get("c")
+        try:
+            if not corpus and f["src"] == "JA":
+                txt = ja_texte({"Identification": f["xml"] + ".xml", "Code_Juridiction": f["jc"], "Numero_Dossier": f["n"]})
+                corpus = maj_fiche(f, txt)
+            if not corpus:
+                corpus = "PASSAGES : " + " ".join(f.get("pts") or [f.get("x", "")]) + "\nDISPOSITIF : " + f.get("dp", "")
+            ia = albert(corpus, f"{f['jn']}, {f['d']}, {f['t']}")
+        except Exception as e:
+            echecs += 1
+            log(f"   ! {f['id']} : {e}")
+            if echecs >= 5:
+                break
+            continue
+        if ia:
+            f["ia"] = ia
+            lieu = sans_accents(ia.get("l", ""))
+            if "gironde" in lieu:
+                f["gir"] = 1
+            elif re.search(r"\([^)]+\)", lieu):
+                f["gir"] = 0  # l'IA situe l'affaire dans un autre département
+            faits.append(f)
+        time.sleep(PAUSE)
+    ecrire(MAJ, fusion(maj, faits))
+    log(f"Résumés Albert : {len(faits)} rédigés, {len(a_faire) - len(faits)} restants")
+
+
+def lire_dict(chemin):
+    if not os.path.exists(chemin):
+        return {}
+    with gzip.open(chemin, "rt", encoding="utf-8") as f:
+        return json.load(f)
+
+
+def maj_fiche(f, texte):
+    f["pts"] = points_erp(texte)
+    f["gir"], f["com"] = localiser(texte, f["jc"])
+    f["bdx"] = 1 if f["jc"] in ("TA33", "CAA33") else 0
+    return corpus_ia(texte, f["pts"])
+
+
+def cmd_relire():
+    """Relit les textes : phrases ERP, lieu (Gironde), corpus pour les résumés. --source ja|jade --sortie fichier"""
+    fond = lire(FOND)
+    src = arg("--source", "ja").upper()
+    sortie = arg("--sortie", TEXTES)
+    res, verrou = {}, threading.Lock()
+    if src == "JA":
+        cibles = [f for f in fond if f["src"] == "JA"]
+
+        def un(f):
+            try:
+                txt = ja_texte({"Identification": f["xml"] + ".xml", "Code_Juridiction": f["jc"], "Numero_Dossier": f["n"]})
+            except Exception as e:
+                log(f"   ! {f['id']} : {e}")
+                return
+            c = maj_fiche(f, txt)
+            with verrou:
+                res[f["id"]] = {"pts": f["pts"], "gir": f["gir"], "com": f["com"], "c": c}
+            time.sleep(PAUSE)
+
+        with cf.ThreadPoolExecutor(4) as ex:
+            list(ex.map(un, cibles))
+    else:
+        par_ident = {f["u"].rsplit("/", 1)[-1]: f for f in fond if f["src"] == "JADE"}
+        with request.urlopen(request.Request(jade_url_globale(), headers={"User-Agent": UA}), timeout=300) as r:
+            tf = tarfile.open(fileobj=r, mode="r|gz")
+            for m in tf:
+                ident = m.name.rsplit("/", 1)[-1].replace(".xml", "")
+                if m.isfile() and ident in par_ident:
+                    f = par_ident.pop(ident)
+                    c = maj_fiche(f, jade_texte(tf.extractfile(m).read().decode("utf-8", "replace")))
+                    res[f["id"]] = {"pts": f["pts"], "gir": f["gir"], "com": f["com"], "c": c}
+                    if not par_ident:
+                        break
+    os.makedirs(os.path.dirname(sortie), exist_ok=True)
+    with gzip.open(sortie, "wt", encoding="utf-8") as fo:
+        json.dump(res, fo, ensure_ascii=False)
+    log(f"{src} : {len(res)} décisions relues, {sum(v['gir'] for v in res.values())} en Gironde")
+
+
+def utile(f):
+    """Décision à montrer par défaut : utile ou essentielle selon l'IA, ou à défaut de résumé, pertinence forte ou moyenne."""
+    return f["ia"]["p"] >= 2 if f.get("ia") else f["nv"] != "Faible"
+
+
 def cmd_publier():
     fiches = sorted(fusion(lire(FOND), lire(MAJ)), key=lambda f: (f["d"], f["sc"]), reverse=True)
     for f in fiches:  # extraits : ne pas commencer ni finir au milieu d'un mot
@@ -400,6 +726,8 @@ def cmd_publier():
             f.pop("dp", None)
             f.pop("som", None)
         f["x"] = re.sub(r"\s\S*…$", "…", re.sub(r"^…\S*\s+", "…", f["x"]))
+        if f.get("pts"):  # les phrases « ERP » remplacent l'extrait brut
+            f.pop("x", None)
         if f.get("som"):  # titrage du recueil Lebon : on retire les codes du plan de classement
             f["som"] = re.sub(r"\s+", " ", re.sub(r"(?<!\S)\d{2,3}(-\d{2,3})+(?!\S)", " · ", f["som"])).strip(" ·")
         f["jn"] = re.sub(r"^(TA|CAA) (.+)$", lambda m: m.group(1) + " " + (m.group(2).title() if m.group(2).isupper() else m.group(2)), f["jn"])
@@ -420,12 +748,12 @@ def cmd_publier():
     log(f"{SORTIE} : {len(fiches)} décisions ({os.path.getsize(SORTIE) // 1024} Ko)")
     # Résumé léger pour la tuile d'accueil (le fichier complet n'est chargé qu'à l'ouverture de la vue)
     mois = (dt.date.today() - dt.timedelta(days=31)).isoformat()
-    locaux = [f for f in fiches if (f["bdx"] or f["gir"]) and f["nv"] != "Faible"]  # comme le bandeau de la vue
+    locaux = [f for f in fiches if f.get("gir") and utile(f)]  # comme le bandeau de la vue
     resume = {
         "maj": doc["maj"], "total": len(fiches), "depuis": doc["periode"][0] if fiches else "",
         "fort": sum(f["nv"] == "Fort" for f in fiches), "locaux": len(locaux),
         "mois": sum(f["d"] >= mois for f in fiches),
-        "derniers_locaux": [{k: f.get(k) for k in ("id", "d", "jn", "n", "nv", "th", "bdx")}
+        "derniers_locaux": [{k: f.get(k) for k in ("id", "d", "jn", "n", "nv", "th", "com")} | {"a": (f.get("ia") or {}).get("a", "")}
                             for f in sorted(locaux, key=lambda f: f["d"], reverse=True)[:6]],
     }
     with open(SORTIE.replace("vigie.json", "vigie-resume.json"), "w", encoding="utf-8") as f:
@@ -435,4 +763,5 @@ def cmd_publier():
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "maj"
     {"historique": cmd_historique, "jade": cmd_jade, "maj": cmd_maj, "publier": cmd_publier,
-     "relocaliser": cmd_relocaliser}[cmd]()
+     "relocaliser": cmd_relocaliser, "points": cmd_points, "relire": cmd_relire,
+     "resumer": cmd_resumer}[cmd]()
