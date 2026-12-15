@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["widget/**", "sync/**", "documents/**", "data/cibles.json", "data/circulaires.json.gz", ".github/workflows/**"]
+    paths: ["widget/**", "sync/**", "documents/**", "data/cibles.json", "data/circulaires.json.gz", "data/vigie.json.gz", ".github/workflows/**"]
 
 permissions:
   contents: read
@@ -96,6 +96,12 @@ jobs:
 
       - name: Préparer les données du widget
         run: python -I sync/grist_sync.py publier
+
+      - name: Vigie PREV France — nouvelles décisions de justice (open data de la justice administrative)
+        # le fond (data/vigie.json.gz) est versionné ; seules les décisions des dernières semaines sont lues
+        run: python -I sync/vigie_prev.py maj
+        continue-on-error: true
+        timeout-minutes: 40
 
       - name: Recalculer la grille « Réglementation applicable »
         run: python -I applicable/build.py

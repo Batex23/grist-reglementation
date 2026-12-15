@@ -9,7 +9,7 @@
 
 const CACHE = 'reglementation-v1';
 const SOCLE = ['./', 'index.html', 'app.js', 'search.js', 'sync.js'];
-const DONNEES = ['reglementation', 'applicable', 'synonymes', 'actus', 'version', 'sitesecurite', 'jurisprudence']
+const DONNEES = ['reglementation', 'applicable', 'synonymes', 'actus', 'version', 'sitesecurite', 'jurisprudence', 'vigie', 'vigie-resume']
   .map((n) => `data/${n}.json`);
 
 /* Immuables une fois chargés : planches, figures, pages de documents, polices. */
