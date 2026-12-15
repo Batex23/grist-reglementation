@@ -118,23 +118,36 @@ Documents actuels : guide pratique type M (DGSCGC, déc. 2017), guide pratique t
 
 ## Vigie PREV France
 
-La tuile **Vigie PREV** de l'accueil ouvre une veille des **décisions de justice** utiles à la prévention incendie en ERP : avis et composition des commissions de sécurité, fermetures et police du maire, permis et autorisations de travaux, responsabilités, sanctions.
+La tuile **Vigie PREV** de l'accueil ouvre une veille des **décisions de justice** utiles à la prévention incendie en ERP : avis et rôle des commissions de sécurité, fermetures et police du maire, permis et autorisations de travaux, responsabilités, sanctions.
 
-- **Bordeaux en avant** : les décisions du tribunal administratif et de la cour administrative d'appel de Bordeaux, et celles qui citent la Gironde ou le SDIS 33, ont un bandeau dédié, un repère ★ et une section sur l'accueil.
-- **Tri** : chaque décision est lue en texte intégral et reçoit une pertinence (forte, moyenne, faible) et un ou plusieurs thèmes. Filtres par juridiction, année, thème, et recherche avec les synonymes métier ; les références (« CO 2 », « R. 143-22 ») s'ouvrent au survol comme dans les textes.
-- **Texte intégral** dans la page (décisions récentes) et **résumé par Albert** à la demande, avec le même pont que le mode Question.
-- **Sources, sans clé** : l'open data de la justice administrative (Conseil d'État depuis le 30/09/2021, CAA depuis le 31/03/2022, TA depuis le 30/06/2022) et la base **JADE** de la DILA (Conseil d'État et cours administratives d'appel) pour l'historique : toutes les décisions pertinentes depuis 2016, et avant 2016 celles publiées ou mentionnées au recueil Lebon. Les jugements de TA antérieurs à 2022 ne sont pas publiés en open data.
-- **Mise à jour** : chaque matin, avec le reste de la veille (`sync/vigie_prev.py maj`). Le fond historique est versionné dans `data/vigie.json.gz`.
+- **Cartes résumées par IA** : pour chaque décision, deux phrases sur les faits et la solution, une ligne **« À retenir »** pour le préventionniste, le type d'établissement et le lieu de l'affaire. Les passages de la décision, la solution du juge et le texte intégral restent à un clic.
+- **Pertinence pour le service** (Essentiel, Utile, À la marge, Hors sujet) donnée par l'IA : par défaut, seules les décisions utiles et essentielles s'affichent.
+- **★ Gironde** : seules les affaires situées en Gironde sont mises en avant (commune girondine, préfet ou SDIS de la Gironde, lieu confirmé par l'IA), quel que soit le tribunal. Le TA et la CAA de Bordeaux jugent aussi d'autres départements : ces affaires-là ne sont pas étoilées.
+- **Sources, sans clé** : l'open data de la justice administrative (Conseil d'État depuis le 30/09/2021, CAA depuis le 31/03/2022, TA depuis le 30/06/2022) et la base **JADE** de la DILA (Conseil d'État et cours administratives d'appel) pour 2016-2021, plus les arrêts publiés au recueil Lebon avant 2016.
 
-Pour reconstruire le fond (une fois, ou pour changer le filtre défini en tête de `sync/vigie_prev.py`) :
+### Mise à jour quotidienne
+
+Chaque matin, avec le reste de la veille :
+
+1. `sync/vigie_prev.py maj` lit les nouvelles décisions ;
+2. `sync/vigie_prev.py resumer` les fait résumer par **Albert** (IA de l'État, DINUM) : les nouveautés d'abord, puis la Gironde, puis l'historique non encore résumé, 150 décisions par jour au plus ;
+3. `sync/vigie_prev.py publier` met la page à jour.
+
+Les résumés déjà rédigés ne sont jamais refaits : ils sont gardés dans le cache, et à défaut repris de la version en ligne.
+
+**Réglage nécessaire, une seule fois** : dans le dépôt GitHub, *Settings → Secrets and variables → Actions → New repository secret*, nom `ALBERT_API_KEY`, valeur : la clé API Albert. Sans ce secret, les nouvelles décisions s'affichent quand même, avec leurs passages clés et un bouton « Résumer avec Albert ». Variable facultative `ALBERT_MODEL` (défaut `openweight-large`).
+
+Le fond historique, résumés compris, est versionné dans `data/vigie.json.gz`. Pour le reconstruire (une fois, ou pour changer le filtre défini en tête de `sync/vigie_prev.py`) :
 
 ```bash
 python -I sync/vigie_prev.py historique --depuis 2021-09-01   # justice administrative (≈ 1 h)
 python -I sync/vigie_prev.py jade --depuis 2016-01-01          # archive JADE, 1,2 Go lus en flux (≈ 1 h)
+python -I sync/vigie_prev.py relire --source ja                # lieu (Gironde) et passages clés
+python -I sync/vigie_prev.py resumer --max 5000                # résumés Albert (clé ALBERT_API_KEY)
 python -I sync/vigie_prev.py publier                           # écrit widget/data/vigie.json
 ```
 
-Le classement est une aide au tri : lisez toujours la décision avant de la citer. Conditions de réutilisation : licence Etalab 2.0 ; l'identité des magistrats n'est ni reprise ni utilisée.
+Les résumés et le classement sont une aide au tri : lisez toujours la décision avant de la citer. Conditions de réutilisation : licence Etalab 2.0 ; l'identité des magistrats n'est ni reprise ni utilisée, les résumés ne nomment aucune personne physique.
 
 ## Ce qui est suivi
 

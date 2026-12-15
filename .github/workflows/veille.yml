@@ -103,6 +103,17 @@ jobs:
         continue-on-error: true
         timeout-minutes: 40
 
+      - name: Vigie PREV France — résumés par Albert (si le secret ALBERT_API_KEY est défini)
+        # 150 décisions par jour au plus : les nouvelles, puis l'historique sans résumé, Gironde d'abord
+        env:
+          ALBERT_API_KEY: ${{ secrets.ALBERT_API_KEY }}
+          ALBERT_MODEL: ${{ vars.ALBERT_MODEL }}
+        run: |
+          python -I sync/vigie_prev.py resumer
+          python -I sync/vigie_prev.py publier
+        continue-on-error: true
+        timeout-minutes: 45
+
       - name: Recalculer la grille « Réglementation applicable »
         run: python -I applicable/build.py
         continue-on-error: true
