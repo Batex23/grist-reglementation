@@ -617,10 +617,30 @@ def albert(corpus, entete):
         "messages": [{"role": "system", "content": CONSIGNE_IA}, {"role": "user", "content": entete + "\n\n" + corpus}],
     }).encode("utf-8")
     url = (os.environ.get("ALBERT_URL") or "https://albert.api.etalab.gouv.fr/v1").rstrip("/") + "/chat/completions"
-    req = request.Request(url, data=corps, method="POST",
-                          headers={"Authorization": f"Bearer {cle_api}", "Content-Type": "application/json", "User-Agent": UA})
-    with request.urlopen(req, timeout=180) as r:
-        return lire_ia(json.loads(r.read().decode("utf-8"))["choices"][0]["message"]["content"])
+    # Albert limite le nombre de requêtes par minute : on espace les appels et, sur un 429, on attend puis on réessaie.
+    global _DERNIER_APPEL
+    for essai in range(5):
+        attente = ALBERT_INTERVALLE - (time.monotonic() - _DERNIER_APPEL)
+        if attente > 0:
+            time.sleep(attente)
+        _DERNIER_APPEL = time.monotonic()
+        req = request.Request(url, data=corps, method="POST",
+                              headers={"Authorization": f"Bearer {cle_api}", "Content-Type": "application/json", "User-Agent": UA})
+        try:
+            with request.urlopen(req, timeout=180) as r:
+                return lire_ia(json.loads(r.read().decode("utf-8"))["choices"][0]["message"]["content"])
+        except error.HTTPError as e:
+            if e.code != 429 or essai == 4:
+                raise
+            try:
+                pause = float(e.headers.get("Retry-After") or 0)
+            except ValueError:
+                pause = 0
+            time.sleep(min(max(pause, 20 * (essai + 1)), 120))
+
+
+ALBERT_INTERVALLE = float(os.environ.get("ALBERT_INTERVALLE") or 7)  # secondes entre deux appels (≈ 8 par minute)
+_DERNIER_APPEL = 0.0
 
 
 def cmd_resumer():
@@ -639,7 +659,12 @@ def cmd_resumer():
     a_faire.sort(key=lambda f: (f["d"] >= recent, f.get("gir", 0), {"Fort": 2, "Moyen": 1}.get(f["nv"], 0), f["d"]),
                  reverse=True)
     faits, echecs = [], 0
+    # on s'arrête à temps pour enregistrer avant la limite de durée de l'étape
+    fin = time.monotonic() + 60 * float(os.environ.get("VIGIE_RESUMES_MINUTES") or 35)
     for f in a_faire[:maxi]:
+        if time.monotonic() > fin:
+            log("   durée maximale atteinte, la suite au prochain passage")
+            break
         corpus = (textes.get(f["id"]) or {}).get("c")
         try:
             if not corpus and f["src"] == "JA":
@@ -662,7 +687,6 @@ def cmd_resumer():
             elif re.search(r"\([^)]+\)", lieu):
                 f["gir"] = 0  # l'IA situe l'affaire dans un autre département
             faits.append(f)
-        time.sleep(PAUSE)
     ecrire(MAJ, fusion(maj, faits))
     log(f"Résumés Albert : {len(faits)} rédigés, {len(a_faire) - len(faits)} restants")
 
