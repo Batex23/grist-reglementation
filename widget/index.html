@@ -191,6 +191,16 @@ body.sansval .legal .val{font-weight:inherit}
 .hit .where{font-size:12.5px;color:var(--muted);margin-bottom:3px}
 .snip{font-size:14.5px;line-height:1.55}
 .jump{display:flex;align-items:center;gap:12px;background:var(--surface);border:1px solid var(--dom);border-radius:var(--r2);padding:10px 12px;margin:0 0 16px}
+.txmod{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--focus);border-radius:var(--r2);padding:12px 14px;margin:0 0 18px}
+.txmod header{display:flex;gap:12px;align-items:flex-start;justify-content:space-between}
+.txmod h2{margin:2px 0 0;font-size:17px;line-height:1.3}
+.txgrp{padding:8px 0;border-top:1px solid var(--line)}
+.txlib{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:6px}
+.txlib .where{font-size:12.5px;color:var(--muted)}
+.txarts{display:flex;flex-wrap:wrap;gap:6px}
+.txarts button{font:inherit;font-size:13px;font-weight:600;padding:3px 9px;border-radius:6px;border:1px solid var(--dom);background:color-mix(in srgb,var(--dom) 10%,var(--surface));color:var(--ink);cursor:pointer}
+.txarts button:hover{background:color-mix(in srgb,var(--dom) 22%,var(--surface))}
+@media (max-width:600px){.txmod header{flex-direction:column}}
 .answer{background:var(--surface);border-radius:var(--r2);box-shadow:var(--shadow);padding:18px 20px;margin:0 0 18px;border-top:4px solid var(--ink)}
 .answer h2{font-size:17px;margin:0 0 6px}
 .answer .disclaim{font-size:12.5px;color:var(--muted);margin:10px 0 0}

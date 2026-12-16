@@ -5,7 +5,7 @@
 
   const ch = (...v) => JSON.stringify({ choices: v });
   const DOMS = ['ERP', 'IGH', 'HAB', 'CDT', 'CCH', 'DOC', 'CIRC'];
-  const NATURES = ['Modification', 'Nouvel article', 'Abrogation', 'Modification à venir', 'Parution SiteSecurite', 'Nouveau document', 'Document mis à jour', 'Document retiré', 'Circulaire abrogée'];
+  const NATURES = ['Modification', 'Nouvel article', 'Abrogation', 'Modification à venir', 'Parution SiteSecurite', 'Nouveau document', 'Document mis à jour', 'Document retiré', 'Circulaire abrogée', 'Nouveau texte au JO'];
 
   // [id, type, widgetOptions?, formule déclencheur?]
   const SCHEMA = {
@@ -322,7 +322,7 @@
         Cle: `avenir:${n.Numero}:${n.Texte_officiel}:${n.Date_a_venir}` });
     }
     for (const a of actus || []) {
-      note({ Domaine: a.Domaine, Nature: 'Parution SiteSecurite', Titre: a.Titre, Source: a.Source, Lien: a.Lien,
+      note({ Domaine: a.Domaine, Nature: a.Nature || 'Parution SiteSecurite', Titre: a.Titre, Source: a.Source, Lien: a.Lien,
         Date: ts(a.Date) || ts(day), Cle: a.Cle });
     }
     if (veille.length) await bulkAdd(ad, 'REG_Veille', veille);

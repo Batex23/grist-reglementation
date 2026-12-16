@@ -7,7 +7,7 @@ Base de la réglementation sécurité incendie **ERP, IGH, habitation et Code du
 - une **recherche par mots-clés** instantanée (synonymes métier inclus : désenfumage ↔ évacuation des fumées, UP ↔ unité de passage…) et un mode **Question** qui comprend « ERP de type L », « 5e catégorie », etc. ;
 - une **recherche sémantique sans clé API** (modèle exécuté dans le navigateur), et la possibilité de brancher plus tard un LLM (Albert, Mistral…) ;
 - des **commentaires illustrés** (photos, schémas) sur chaque article ;
-- une **veille** : chaque modification publiée au JO est détectée avec le texte avant / après, les modifications à venir sont signalées (ex. arrêté « bois » applicable au 1er juin 2027), et les parutions annoncées par SiteSecurite.com sont ajoutées.
+- une **veille** : chaque modification publiée au JO est détectée avec le texte avant / après, les modifications à venir sont signalées (ex. arrêté « bois » applicable au 1er juin 2027), les **nouveaux textes du JO** qui touchent la prévention sans être suivis (habilitations, décrets modificatifs…) sont signalés, et les parutions annoncées par SiteSecurite.com sont ajoutées.
 
 ## Pourquoi Légifrance plutôt que SiteSecurite.com
 
@@ -100,6 +100,7 @@ Pour relier un commentaire à la fiche de l'agent, ajoutez dans `REG_Commentaire
 - Chaque commentaire affiche la **photo, le grade et le nom de l'agent**, repris de la table `Personnel_du_GPREV` (colonne Agent de `REG_Commentaires`, sinon e-mail du compte Grist). L'agent connecté est reconnu par la table `Identite`, comme dans GPREV Connect : « Publier en tant que… ». Photos acceptées : pièce jointe Grist, lien web ou lien Google Drive.
 - **Mots-clés / Question** : le mode Question classe les articles selon ce qui est compris de la question (réglementation, type d'ERP, catégorie, notions) et montre les deux phrases les plus pertinentes de chaque article.
 - Cliquer sur la plaque d'un article ouvre ses commentaires, son historique (textes modificatifs) et la comparaison avec la version à venir.
+- **Rechercher un décret ou un arrêté modificatif** : tapez son numéro (« 2025-1100 ») ou sa date (« décret du 19 novembre 2025 »). Ces textes ne sont pas suivis en tant que tels (leur contenu est intégré aux codes et arrêtés suivis) : la recherche liste les articles qu'ils créent, modifient ou abrogent, avec leur date d'effet. Un texte suivi s'ouvre directement.
 - Les images se déposent par glisser-déposer ou copier-coller dans le formulaire de commentaire ; elles sont redimensionnées avant envoi.
 - La page d'accueil indique la date de la base Légifrance chargée ; une petite notification signale les mises à jour appliquées.
 - **Réglages** (roue dentée) : activer la recherche sémantique (téléchargement unique d'environ 120 Mo, puis en cache), brancher un LLM compatible OpenAI si vous en obtenez l'accès plus tard (la clé reste dans votre navigateur).
