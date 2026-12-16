@@ -7,6 +7,8 @@ Commandes
   extraire    applique les incréments quotidiens Légifrance (DILA) et régénère data/reglementation.json
               (pas besoin de Grist) ; ensuite « charger --veille » pousse les différences et la veille
   actus       ajoute à la veille les dernières parutions annoncées par SiteSecurite.com
+  jo-amorcer  signale une première fois les textes récents du JO qui touchent la prévention sans être suivis
+              (ensuite, « extraire » le fait pour chaque nouvel incrément)
   publier     écrit widget/data/ : le widget met lui-même Grist à jour (mode recommandé, sans clé API)
 
 Les commandes init, charger et actus écrivent directement dans Grist avec une clé API ;
@@ -317,11 +319,83 @@ def liste_increments():
     return sorted(set(re.findall(r'href="(LEGI_(\d{8}-\d{6})\.tar\.gz)"', page)), key=lambda x: x[1])
 
 
-def nouveaux_textes(buf, cibles):
-    """Repère, dans un incrément, les textes recherchés publiés depuis l'archive globale (ex. un nouvel arrêté)."""
+# Nouveaux textes du Journal officiel qui touchent la prévention sans être suivis (décret modificatif,
+# habilitation d'un organisme, arrêté isolé…) : signalés dans la veille, sans être ajoutés aux textes suivis.
+JO_TITRE = re.compile(r"incendie|recevant du public|grande hauteur|effet équivalent|désenfumage|au feu\b|"
+                      r"commission.{0,40}sécurité|usage professionnel|règlement de sécurité|défense extérieure", re.I)
+JO_REGISTRE = os.path.join(HERE, "..", "cache", "jo_nouveaux.json")
+
+
+def jo_pertinent(titre, data):
+    """Le texte concerne-t-il la prévention incendie ? Titre explicite, ou contenu qui en parle vraiment."""
+    if JO_TITRE.search(titre):
+        return True
+    inc, erp = data.count("incendie".encode()), data.count("recevant du public".encode())
+    return inc >= 3 or (inc >= 1 and erp >= 1)
+
+
+def jo_domaine(titre, data):
+    t = titre.lower()
+    if "grande hauteur" in t:
+        return "IGH"
+    if "recevant du public" in t or "règlement de sécurité" in t or data.count("recevant du public".encode()):
+        return "ERP"
+    if "habitation" in t:
+        return "HAB"
+    if "usage professionnel" in t or "travail" in t:
+        return "CDT"
+    return "CCH"
+
+
+def jo_signaler(root, titre, data, date_increment):
+    """Fiche de veille d'un texte récent (publié dans les 60 jours précédant l'incrément), sinon None."""
+    publi = root.findtext(".//DATE_PUBLI") or ""
+    if not publi or publi < (date_increment - dt.timedelta(days=60)).isoformat():
+        return None  # republication d'un texte ancien dans l'incrément
+    if not jo_pertinent(titre, data):
+        return None
+    cid = root.findtext(".//CID") or ""
+    nor = root.findtext(".//NOR") or ""
+    return {"Date": publi, "Domaine": jo_domaine(titre, data), "Nature": "Nouveau texte au JO", "Titre": titre,
+            "Source": " — ".join(x for x in [f"Journal officiel du {jour_fr(publi)}", f"NOR {nor}" if nor else "",
+                                               "non suivi : son contenu n'apparaît que s'il modifie un texte suivi"] if x),
+            "Lien": f"https://www.legifrance.gouv.fr/jorf/id/{cid}" if cid.startswith("JORFTEXT") else "",
+            "Cle": f"jo:{cid or titre[:80]}"}
+
+
+def jour_fr(iso):
+    mois = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"]
+    a, m, j = iso.split("-")
+    return f"{int(j)}{'er' if j == '01' else ''} {mois[int(m) - 1]} {a}"
+
+
+def jo_lire():
+    try:
+        return json.load(open(JO_REGISTRE, encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+
+
+def jo_ajouter(fiches):
+    """Ajoute au registre (cache) les textes signalés ; garde un an."""
+    reg = {x["Cle"]: x for x in jo_lire()}
+    for f in fiches:
+        if f["Cle"] not in reg:
+            reg[f["Cle"]] = f
+            print(f"nouveau texte au JO signalé : {f['Titre'][:120]}")
+    garde = (dt.date.today() - dt.timedelta(days=365)).isoformat()
+    os.makedirs(os.path.dirname(JO_REGISTRE), exist_ok=True)
+    json.dump(sorted((x for x in reg.values() if x["Date"] >= garde), key=lambda x: x["Date"], reverse=True),
+              open(JO_REGISTRE, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+
+
+def nouveaux_textes(buf, cibles, date_increment=None):
+    """Repère, dans un incrément, les textes recherchés publiés depuis l'archive globale (ex. un nouvel arrêté),
+    et signale les autres textes récents qui touchent la prévention incendie."""
     import legi_scan
     from lxml import etree
-    ajouts = {}
+    ajouts, signales = {}, []
+    date_increment = date_increment or dt.date.today()
     buf.seek(0)
     with tarfile.open(fileobj=buf, mode="r:gz") as tar:
         for m in tar:
@@ -334,12 +408,25 @@ def nouveaux_textes(buf, cibles):
             data = tar.extractfile(m).read()
             if not any(k in data for k in legi_scan.INDICES):
                 continue
-            titre = (etree.fromstring(data).findtext(".//TITREFULL") or "").strip()
+            root = etree.fromstring(data)
+            titre = (root.findtext(".//TITREFULL") or "").strip()
             r = legi_scan.cible(titre, "_non_vigueur" in n)
             if r:
                 ajouts[leg] = {"domaine": r[0], "dir": legi_scan.rel(n.split("/texte/version/")[0]), "titre": titre, **r[1]}
                 print(f"nouveau texte suivi : {titre[:120]}")
+            elif "_non_vigueur" not in n:
+                try:  # un signalement raté ne doit jamais bloquer l'extraction des textes suivis
+                    f = jo_signaler(root, titre, data, date_increment)
+                    if f:
+                        signales.append(f)
+                except Exception as e:
+                    print(f"signalement JO ignoré ({leg}) : {e}")
     buf.seek(0)
+    if signales:
+        try:
+            jo_ajouter(signales)
+        except Exception as e:
+            print(f"registre des nouveaux textes non mis à jour : {e}")
     return ajouts
 
 
@@ -348,7 +435,8 @@ def applique_increment(url, cache_dir, dossiers, cibles=None):
     with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=600) as r:
         buf = io.BytesIO(r.read())
     if cibles is not None:
-        nouv = nouveaux_textes(buf, cibles)
+        m = re.search(r"_(\d{4})(\d{2})(\d{2})-", url)
+        nouv = nouveaux_textes(buf, cibles, dt.date(*map(int, m.groups())) if m else None)
         if nouv:
             cibles.update(nouv)
             dossiers.extend(c["dir"] for c in nouv.values())
@@ -377,6 +465,21 @@ def applique_increment(url, cache_dir, dossiers, cibles=None):
                 shutil.copyfileobj(tar.extractfile(m), out)
             n += 1
     return n
+
+
+def cmd_jo_amorcer(args):
+    """Première fois : parcourt les incréments LEGI encore en ligne (quelques semaines) pour signaler
+    les textes récents ; ensuite, chaque incrément du jour s'en charge pendant l'extraction."""
+    if os.path.exists(JO_REGISTRE) and not args.force:
+        print("Registre des nouveaux textes déjà amorcé.")
+        return
+    cibles = json.load(open(args.cibles, encoding="utf-8"))
+    jo_ajouter([])
+    for f, d in liste_increments():
+        with urllib.request.urlopen(urllib.request.Request(DILA + f, headers=UA), timeout=600) as r:
+            buf = io.BytesIO(r.read())
+        nouveaux_textes(buf, dict(cibles), dt.date(int(d[:4]), int(d[4:6]), int(d[6:8])))
+    print(f"{len(jo_lire())} texte(s) signalé(s)")
 
 
 def cmd_extraire(args):
@@ -480,6 +583,8 @@ def cmd_publier(args):
         print(f"Parutions SiteSecurite indisponibles ({e})")
         prec = os.path.join(out, "actus.json")
         actus = json.load(open(prec, encoding="utf-8")) if os.path.exists(prec) else []
+    # les parutions SiteSecurite, puis les nouveaux textes du JO repérés dans les incréments LEGI
+    actus = [a for a in actus if a.get("Nature") != "Nouveau texte au JO"] + jo_lire()
     json.dump(actus, open(os.path.join(out, "actus.json"), "w", encoding="utf-8"), ensure_ascii=False)
     shutil.copy(os.path.join(HERE, "synonymes.json"), os.path.join(out, "synonymes.json"))
     etat = os.path.join(HERE, "..", "cache", "dernier_increment.txt")
@@ -521,6 +626,9 @@ def main():
     m.add_argument("--vecteurs", default=os.path.join(HERE, "..", "data", "vecteurs.json"))
     m.add_argument("--sortie", default=os.path.join(HERE, "..", "data", "reglementation.json"))
     sub.add_parser("actus")
+    j = sub.add_parser("jo-amorcer")
+    j.add_argument("--cibles", default=os.path.join(HERE, "..", "data", "cibles.json"))
+    j.add_argument("--force", action="store_true")
     pb = sub.add_parser("publier")
     pb.add_argument("fichier", nargs="?", default=os.path.join(HERE, "..", "data", "reglementation.json"))
     pb.add_argument("--dossier", default=os.path.join(HERE, "..", "widget", "data"))
@@ -529,6 +637,8 @@ def main():
         return cmd_extraire(args)
     if args.cmd == "publier":
         return cmd_publier(args)
+    if args.cmd == "jo-amorcer":
+        return cmd_jo_amorcer(args)
     g = Grist()
     {"init": cmd_init, "charger": cmd_charger, "actus": cmd_actus}[args.cmd](g, args)
 

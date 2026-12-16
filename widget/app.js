@@ -326,6 +326,7 @@
     })).filter((n) => n.etat !== 'ABROGE');
     nodes.forEach((n) => { if (!Array.isArray(n.hist)) n.hist = []; });
     nodes.sort((a, b) => a.ordre - b.ordre);
+    st.textesModif = null;
     st.nodes = nodes; st.byId.clear(); st.byRow.clear(); st.pos.clear(); st.kids.clear(); st.refLocal.clear(); st.refGlobal.clear(); st.refDoc.clear();
     nodes.forEach((n, i) => {
       st.byId.set(n.id, n); st.byRow.set(n.row, n); st.pos.set(n.id, i);
@@ -2462,6 +2463,92 @@
       <div class="snip">${body}</div>
       <div class="meta">${n.futDate ? `<span class="pill warn">Modifié au ${fmtDate(n.futDate)}</span>` : ''}${nc ? `<span class="pill">💬 ${nc}</span>` : ''}${n.tags.map((t) => `<span class="tag">${esc(t)}</span>`).join('')}</div></div></div>`;
   }
+  /* ------------------------------------------------------------------ recherche par texte (décret, arrêté…)
+     Les décrets et arrêtés modificatifs ne sont pas des textes suivis : leur contenu est intégré aux codes et
+     arrêtés consolidés. L'historique de chaque article dit quel texte a produit sa version en vigueur (ou à venir) :
+     taper « 2025-1100 » ou « décret du 19 novembre 2025 » liste les articles créés, modifiés ou abrogés. */
+  const MOIS_TX = ['janvier', 'fevrier', 'mars', 'avril', 'mai', 'juin', 'juillet', 'aout', 'septembre', 'octobre', 'novembre', 'decembre'];
+  const RX_TX_DATE = new RegExp('\\b(decret|arrete|loi|ordonnance)s?\\b(?:\\s+n\\W{0,3}\\s*[\\d-]+)?\\s+du\\s+(1er|\\d{1,2})\\s+(' + MOIS_TX.join('|') + ')\\s+(\\d{4})');
+  function refTexte(str) {
+    const f = S.fold(str).replace(/\s+/g, ' ');
+    const r = {};
+    const mn = str.match(/(?:^|[^A-Za-z.\d-])(?:n[°o]\s*)?((?:19|20)\d{2}|\d{2})-(\d{1,5})(?![\d-])/);
+    if (mn) r.num = mn[1] + '-' + mn[2];
+    const md = f.match(RX_TX_DATE);
+    if (md) {
+      r.nature = md[1];
+      r.date = `${md[4]}-${String(MOIS_TX.indexOf(md[3]) + 1).padStart(2, '0')}-${String(md[2] === '1er' ? 1 : +md[2]).padStart(2, '0')}`;
+    }
+    return r;
+  }
+  const nomTexte = (s) => (s || '').replace(/\s+/g, ' ').replace(/\s*-\s*art\..*$/i, '').replace(/\bn°\s*/i, 'n° ').trim();
+  function indexTextes() {
+    const T = new Map();
+    const add = (n, h, quand) => {
+      if (!h || !h.texte) return;
+      const nom = nomTexte(h.texte);
+      const cle = h.cid || nom;
+      let t = T.get(cle);
+      if (!t) {
+        const r = refTexte(nom);
+        t = { cid: h.cid || '', nom, num: r.num || '', nature: r.nature || S.fold(nom.split(' ')[0]), date: r.date || h.date || '', arts: [] };
+        T.set(cle, t);
+      }
+      if (!t.arts.some((a) => a.n === n && a.quand === quand)) t.arts.push({ n, type: h.type, quand });
+    };
+    for (const n of st.nodes) {
+      if (n.type !== 'Article') continue;
+      for (const h of Array.isArray(n.hist) ? n.hist : []) add(n, h, 'fait');
+      for (const h of Array.isArray(n.futPar) ? n.futPar : []) add(n, h, 'avenir');
+    }
+    st.textesModif = [...T.values()];
+  }
+  function textesDe(q) {
+    const r = refTexte(q);
+    if (!r.num && !r.date) return { modif: [], suivis: [] };
+    if (!st.textesModif) indexTextes();
+    const ok = (t) => (r.num ? t.num === r.num : true) && (r.date ? t.date === r.date && (!r.nature || t.nature === r.nature) : true);
+    const modif = st.textesModif.filter((t) => ok(t) && t.arts.some((a) => st.domOn.has(a.n.dom)));
+    const suivis = st.nodes.filter((n) => n.type === 'Texte' && n.titre && st.domOn.has(n.dom) && (() => {
+      const t = refTexte(n.titre); return (r.num ? t.num === r.num : true) && (r.date ? t.date === r.date && (!r.nature || t.nature === r.nature) : true);
+    })());
+    return { modif, suivis };
+  }
+  function actionTexte(a) {
+    const n = a.n, auj = today();
+    const quand = (d, passe, futur) => (d ? (d > auj ? `${futur} ${fmtDate(d)}` : `${passe} ${fmtDate(d)}`) : '');
+    if (a.quand === 'avenir') return { rang: 1, txt: `Nouvelle version ${quand(n.futDate, 'depuis le', 'au')}`, futur: true };
+    if (a.type === 'ABROGE') return { rang: 3, txt: n.fin ? `Abrogés ${quand(n.fin, 'depuis le', 'au')}` : 'Abrogés', futur: n.fin > auj };
+    if (a.type === 'CREE') return { rang: 0, txt: `Créés — en vigueur ${quand(n.depuis, 'depuis le', 'au')}`, futur: n.depuis > auj };
+    return { rang: 2, txt: `Modifiés — version en vigueur ${quand(n.depuis, 'depuis le', 'au')}`, futur: n.depuis > auj };
+  }
+  function textesHTML(q) {
+    const { modif, suivis } = textesDe(q);
+    let h = suivis.map((n) => `<div class="jump dom-${n.dom}"><div><b>${esc(n.titre)}</b><div class="hint" style="margin:0">Texte suivi · ${esc(DOMAINES[n.dom].court)}</div></div><button class="btn" data-open="${n.id}" style="margin-left:auto">Ouvrir le texte</button></div>`).join('');
+    for (const t of modif) {
+      const arts = t.arts.filter((a) => st.domOn.has(a.n.dom));
+      const groupes = new Map();
+      for (const a of arts) {
+        const act = actionTexte(a);
+        const tx = texteDe(a.n);
+        const k = `${ORDRE_DOM.indexOf(a.n.dom)}|${tx ? tx.ordre : 0}|${act.rang}|${act.txt}`;
+        if (!groupes.has(k)) groupes.set(k, { dom: a.n.dom, act, ns: [], texte: tx ? tx.titre : DOMAINES[a.n.dom].court });
+        groupes.get(k).ns.push(a.n);
+      }
+      const gs = [...groupes.entries()].sort((x, y) => x[0].localeCompare(y[0], 'fr', { numeric: true })).map(([, g]) => g);
+      const aVenir = arts.filter((a) => actionTexte(a).futur).length;
+      h += `<section class="txmod">
+        <header><div><div class="hint" style="margin:0">Texte modificatif — non suivi en tant que tel, intégré aux textes ci-dessous</div>
+          <h2>${esc(t.nom)}</h2></div>
+          ${t.cid ? `<a class="btn ghost" href="https://www.legifrance.gouv.fr/jorf/id/${esc(t.cid)}" target="_blank" rel="noopener">Légifrance ↗</a>` : ''}</header>
+        <p class="hint">${arts.length} article${arts.length > 1 ? 's' : ''} des textes suivis${aVenir ? ` · <b>${aVenir} changement${aVenir > 1 ? 's' : ''} encore à venir</b>` : ''}</p>
+        ${gs.map((g) => `<div class="txgrp dom-${g.dom}"><div class="txlib"><span class="pill${g.act.futur ? ' warn' : ''}">${esc(g.act.txt)}</span> <span class="where">${esc(g.texte)}</span></div>
+          <div class="txarts">${g.ns.sort((a, b) => a.ordre - b.ordre).map((n) => `<button data-open="${n.id}">${esc(dispNum(n))}</button>`).join('')}</div></div>`).join('')}
+        <p class="hint" style="margin-bottom:0">D'après l'historique de chaque article : un article modifié depuis par un autre texte n'apparaît plus ici.</p>
+      </section>`;
+    }
+    return h;
+  }
   function renderSearch(q) {
     setSide(false);
     $('#read').className = 'pane readpane';
@@ -2469,16 +2556,18 @@
     const direct = directHit(q);
     const ch = codeHit(q);
     const r = rank(q);
+    const tx = textesHTML(q);
     const shown = r.ids.slice(0, 50);
     $('#read').innerHTML = `<div class="results">
       ${ch ? `<div class="jump dom-ERP"><span class="bigplate sm">${esc(ch.code)}</span><div><b>${esc(ch.label)}</b><div class="hint" style="margin:0">${esc(rangeTxt(ch))} · ${ch.arts} articles</div></div><button class="btn" data-open="${ch.node}" style="margin-left:auto">Ouvrir le chapitre</button></div>` : ''}
       ${direct.map((n) => `<div class="jump dom-${n.dom}"><button class="plate" style="position:static;width:auto" data-open="${n.id}">${esc(dispNum(n))}</button><div><b>${esc(DOMAINES[n.dom].label)}</b><div class="hint" style="margin:0">${esc(n.chemin.split(' › ').slice(-1)[0])}</div></div><button class="btn" data-open="${n.id}" style="margin-left:auto">Ouvrir</button></div>`).join('')}
-      <h1>${r.ids.length ? r.ids.length.toLocaleString('fr-FR') + ' résultat' + (r.ids.length > 1 ? 's' : '') : 'Aucun résultat'} pour « ${esc(q)} »</h1>
+      ${tx}
+      ${r.ids.length || !tx ? `<h1>${r.ids.length ? r.ids.length.toLocaleString('fr-FR') + ' résultat' + (r.ids.length > 1 ? 's' : '') : 'Aucun résultat'} pour « ${esc(q)} »</h1>` : ''}
       <p class="hint">${r.recognized.length ? 'Termes associés inclus : ' + r.recognized.map((x) => esc(x.group.key)).join(', ') + '. ' : ''}Passez en mode « Question » pour une réponse guidée.</p>
       ${shown.slice(0, 6).map((i) => hitHTML(st.idxRows[i], r.terms)).join('')}
       ${jurisHitsHTML(q, r.terms, 3)}
       ${shown.slice(6).map((i) => hitHTML(st.idxRows[i], r.terms)).join('')}
-      ${!r.ids.length ? '<p class="empty">Essayez un terme plus général, un synonyme, ou réactivez toutes les réglementations dans les filtres.</p>' : ''}
+      ${!r.ids.length && !tx ? '<p class="empty">Essayez un terme plus général, un synonyme, ou réactivez toutes les réglementations dans les filtres.</p>' : ''}
     </div>`;
     $('#read').scrollTop = 0;
   }
@@ -2667,7 +2756,7 @@
   function renderVeille() {
     setSide(false);
     $('#read').className = 'pane readpane';
-    const natures = ['Modification', 'Nouvel article', 'Abrogation', 'Modification à venir', 'Parution SiteSecurite', 'Nouveau document', 'Document mis à jour'];
+    const natures = ['Modification', 'Nouvel article', 'Abrogation', 'Modification à venir', 'Nouveau texte au JO', 'Parution SiteSecurite', 'Nouveau document', 'Document mis à jour'];
     const items = st.veille.filter((v) => (!st.vf.statut || v.statut === st.vf.statut) && (!st.vf.nature || v.nature === st.vf.nature) && (st.domOn.has(v.dom) || v.dom === 'Divers'));
     const counts = { 'À lire': st.veille.filter((v) => v.statut === 'À lire').length };
     let lastDay = '', h = '';
@@ -2680,6 +2769,7 @@
         ${v.effet ? `<p class="src">Date d'effet : <b>${fmtDate(v.effet)}</b></p>` : ''}
         <div class="acts">
           ${n ? `<button data-open="${n.id}">Lire l'article</button>` : ''}
+          ${v.nature === 'Nouveau texte au JO' && textesDe(v.titre).modif.length ? `<button data-vtx="${esc(v.titre)}">Articles concernés</button>` : ''}
           ${v.ancien || v.nouveau ? `<button data-vdiff="${v.row}">Voir les changements</button>` : ''}
           ${v.lien ? `<a href="${esc(v.lien)}" target="_blank" rel="noopener">Source ↗</a>` : ''}
           ${v.statut === 'À lire' ? `<button data-vset="${v.row}" data-s="Lu">Marquer comme lu</button>` : `<button data-vset="${v.row}" data-s="À lire">Remettre à lire</button>`}
@@ -2688,7 +2778,7 @@
         <div class="vx"></div></div>`;
     }
     $('#read').innerHTML = `<div class="veille"><h1>Veille réglementaire</h1>
-      <p class="hint">Chaque modification publiée au Journal officiel est détectée automatiquement dans les textes suivis, avec le texte avant et après. Les parutions annoncées par SiteSecurite.com sont ajoutées en complément.</p>
+      <p class="hint">Chaque modification publiée au Journal officiel est détectée automatiquement dans les textes suivis, avec le texte avant et après. Les nouveaux textes du JO qui touchent la prévention sans être suivis (habilitations, décrets modificatifs…) sont signalés, et les parutions annoncées par SiteSecurite.com ajoutées en complément. Pour retrouver les articles modifiés par un décret ou un arrêté, tapez son numéro (« 2025-1100 ») ou sa date (« décret du 19 novembre 2025 ») dans la recherche.</p>
       <div class="filters">
         ${['À lire', 'Lu', 'Impact analysé', ''].map((s) => `<button class="chip" aria-pressed="${st.vf.statut === s}" data-vf="statut" data-val="${s}">${s || 'Tout'}${s === 'À lire' ? ` (${counts['À lire']})` : ''}</button>`).join('')}
         <span style="width:10px"></span>
@@ -2755,6 +2845,7 @@
     if (d.ss) { const n = st.byId.get(d.ss); try { await navigator.clipboard.writeText(dispNum(n)); } catch (err) { /* presse-papiers indisponible */ } window.open(ssPortal(n.dom), '_blank', 'noopener'); toast(`${dispNum(n)} copié : collez-le dans la recherche SiteSecurite`); return; }
     if (d.vf) { st.vf[d.vf] = d.val; renderVeille(); return; }
     if (d.vset) { setVeille(+d.vset, { Statut: d.s }); return; }
+    if (d.vtx) { $('#q').value = d.vtx; go({ v: 'search', q: d.vtx }); return; }
     if (d.vdiff) { const v = st.veille.find((x) => x.row === +d.vdiff); const box = $('.vx', t.closest('.vitem')); box.innerHTML = box.innerHTML ? '' : `<div class="diff legal">${v.ancien && v.nouveau ? diffHTML(v.ancien, v.nouveau) : v.nouveau ? `<ins>${esc(v.nouveau)}</ins>` : `<del>${esc(v.ancien)}</del>`}</div>`; return; }
     if (d.vimpact) { const v = st.veille.find((x) => x.row === +d.vimpact); const box = $('.vx', t.closest('.vitem')); box.innerHTML = `<textarea aria-label="Analyse d'impact" placeholder="Conséquences pour vos dossiers, établissements concernés…">${esc(v.analyse)}</textarea><div style="display:flex;justify-content:flex-end;margin-top:6px"><button class="btn" data-vsave="${v.row}">Enregistrer l'analyse</button></div>`; $('textarea', box).focus(); return; }
     if (d.vsave) { const ta = $('textarea', t.closest('.vitem')); setVeille(+d.vsave, { Analyse: ta.value, Statut: 'Impact analysé' }); return; }

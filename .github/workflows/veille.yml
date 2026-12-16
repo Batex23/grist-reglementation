@@ -73,6 +73,12 @@ jobs:
           python -I sync/grist_sync.py extraire
           cp data/cibles.json cache/cibles.json
 
+      - name: Nouveaux textes du JO touchant la prévention (amorçage, une seule fois)
+        # ensuite, chaque incrément lu par l'étape précédente signale lui-même les textes du jour
+        run: python -I sync/grist_sync.py jo-amorcer
+        continue-on-error: true
+        timeout-minutes: 15
+
       - name: Ajouter la doctrine et les guides (dossier documents/)
         run: python -I sync/documents.py fusionner data/reglementation.json --images widget/documents
 
