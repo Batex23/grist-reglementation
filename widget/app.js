@@ -1204,7 +1204,39 @@
   }
   function vigieFiltres() {
     const v = st.view;
-    return { q: v.q || '', nv: v.nv || 'FM', th: v.th || '', jur: v.jur || '', an: v.an || '', lim: v.lim || 40 };
+    // pendant une recherche, toutes les pertinences : on cherche une affaire précise, même jugée hors sujet
+    return { q: v.q || '', nv: v.nv || ((v.q || '').trim() ? 'T' : 'FM'), th: v.th || '', jur: v.jur || '', an: v.an || '', lim: v.lim || 40 };
+  }
+  /* Recherche dans le texte intégral : l'open data de la justice administrative cherche une expression dans
+     le texte complet des décisions depuis 2021 (noms d'établissements, de communes, d'exploitants…), alors que
+     les fiches ne gardent que des extraits et un résumé sans nom. Résultat : les décisions de la veille concernées. */
+  st.vFull = new Map();
+  const vFullCle = (q) => S.fold(q).replace(/["«»]/g, ' ').replace(/\s+/g, ' ').trim();
+  function vigieTexteIntegral(q) {
+    const cle = vFullCle(q);
+    if (cle.length < 3) return Promise.resolve(null);
+    if (!st.vFull.has(cle)) {
+      const expr = '"' + q.replace(/["«»]/g, ' ').replace(/\s+/g, ' ').trim() + '"';
+      const url = VJA + 'model_searchANDdates/openData/Date_Lecture/' + encodeURIComponent(expr) + '/2021-09-01/' + today() + '/1000';
+      st.vFull.set(cle, fetch(url).then((r) => (r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status)))).then((j) => {
+        const hits = j.decisions.body.hits;
+        const ids = new Set(hits.hits.map((h) => h._source.Code_Juridiction + '-' + h._source.Numero_Dossier));
+        return { ids, total: hits.total.value };
+      }).catch(() => ({ ids: new Set(), total: 0, erreur: true })));
+    }
+    return st.vFull.get(cle);
+  }
+  /* Indices des décisions trouvées par les fiches (résumé, extraits, dispositif) et par le texte intégral */
+  async function vigieChercher(q) {
+    const V = await vigieLoad();
+    if (!V) return null;
+    const terms = S.buildQuery(q, st.syn).terms;
+    const sc = st.vIdx.score(terms);
+    const fiche = new Set(); sc.forEach((x, i) => { if (x > 0) fiche.add(i); });
+    const full = await vigieTexteIntegral(q);
+    const integral = new Set();
+    if (full) V.decisions.forEach((d, i) => { if (full.ids.has(d.id)) integral.add(i); });
+    return { terms, sc, fiche, integral, full };
   }
   function vigieCard(d, i, terms, compact) {
     const hl = (t) => (terms ? S.highlight(t, terms) : esc(t));
@@ -1220,7 +1252,7 @@
       : (compact && d.pts && d.pts.length ? `<ul class="vpts legal"><li>${hl(d.pts[0].length > 240 ? d.pts[0].slice(0, 240).replace(/\s\S*$/, '') + '…' : d.pts[0])}</li></ul>` : extraits);
     return `<article class="vd${vLocal(d) ? ' loc' : ''}${d.ia ? '' : ' brut'}" id="vd-${i}">
       <header><time>${esc(fmtDate(d.d))}</time><b>${esc(d.jn)}</b><span class="vn">n° ${esc(d.n)}</span>
-        ${lieu ? `<span class="vpill vloc">★ ${esc(lieu)}</span>` : ''}<span class="vpill nv-${n}">${esc(IA_NIV[n])}</span>
+        ${lieu ? `<span class="vpill vloc">★ ${esc(lieu)}</span>` : ''}<span class="vpill nv-${n}">${esc(IA_NIV[n])}</span>${d._integral ? '<span class="vpill vint" title="L’expression figure dans le texte intégral de la décision, pas dans la fiche : ouvrez le texte intégral">Dans le texte intégral</span>' : ''}
         ${d.th.filter((t) => t !== 'Autre').map((t) => `<span class="vpill">${esc(t)}</span>`).join('')}
         ${d.pub === 'A' ? '<span class="vpill vleb" title="Publié au recueil Lebon">Lebon</span>' : d.pub === 'B' ? '<span class="vpill vleb" title="Mentionné aux tables du recueil Lebon">Tables</span>' : ''}</header>
       ${corps}
@@ -1245,7 +1277,19 @@
     const f = vigieFiltres();
     const terms = f.q.trim() ? S.buildQuery(f.q, st.syn).terms : null;
     let idx = D.map((d, i) => i);
-    if (terms) { const sc = st.vIdx.score(terms); idx = idx.filter((i) => sc[i] > 0); }
+    D.forEach((d) => { d._integral = false; });
+    const cleFull = vFullCle(f.q);
+    let full = null, fullEnCours = false;
+    if (terms) {
+      const sc = st.vIdx.score(terms);
+      const p = cleFull.length >= 3 ? vigieTexteIntegral(f.q) : null;
+      if (p) { full = await Promise.race([p, new Promise((r) => setTimeout(() => r(undefined), 0))]); fullEnCours = full === undefined; }
+      const integral = new Set();
+      if (full) D.forEach((d, i) => { if (full.ids.has(d.id)) integral.add(i); });
+      idx = idx.filter((i) => sc[i] > 0 || integral.has(i));
+      integral.forEach((i) => { if (!(sc[i] > 0)) D[i]._integral = true; });
+      if (fullEnCours) p.then(() => { if (st.view.v === 'vigie' && vFullCle(st.view.q || '') === cleFull) { const foc = document.activeElement && document.activeElement.id === 'vq'; st.view.keepScroll = true; renderVigie().then(() => { if (foc) { const i = $('#vq'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }); } });
+    }
     idx = idx.filter((i) => {
       const d = D[i];
       if (f.nv === 'F' && vNiv(d) < 3) return false;
@@ -1278,6 +1322,7 @@
         ${sel('van', f.an, [['', 'Toutes années'], ...annees.map((a) => [a, a])])}
       </div>
       <div class="jchips"><button class="jchip" data-vth="" aria-pressed="${!f.th}">Tous thèmes</button>${themes.map((t) => `<button class="jchip" data-vth="${esc(t)}" aria-pressed="${t === f.th}">${esc(t)}</button>`).join('')}</div>
+      ${terms ? `<p class="hint vinthint">${fullEnCours ? 'Recherche dans le texte intégral des décisions…' : full && full.erreur ? 'Texte intégral indisponible pour le moment : recherche dans les fiches seulement.' : full ? `Texte intégral (décisions depuis 2021) : ${D.filter((d) => d._integral).length} décision${D.filter((d) => d._integral).length > 1 ? 's' : ''} de plus trouvée${D.filter((d) => d._integral).length > 1 ? 's' : ''} dans le texte complet. Les décisions plus anciennes ne sont cherchées que dans leur fiche.` : ''}</p>` : ''}
       <p class="hint">${idx.length.toLocaleString('fr-FR')} décision${idx.length > 1 ? 's' : ''}${filtre ? ' pour ces filtres' : ''}. ${esc(V.sources)}. Résumés rédigés par IA à partir de la décision : une aide au tri, à vérifier avant de citer.</p>
       ${idx.slice(0, f.lim).map((i) => vigieCard(D[i], i, terms, false)).join('') || '<p class="hint">Aucune décision ne correspond.</p>'}
       ${idx.length > f.lim ? `<button class="linkish vmore" data-vmore="1">Afficher ${Math.min(40, idx.length - f.lim)} de plus (${idx.length - f.lim} restantes)</button>` : ''}
@@ -1310,6 +1355,7 @@
       const terms = st.view.q ? S.buildQuery(st.view.q, st.syn).terms : null;
       linkify(box, { legitext: '' }); if (terms) markTerms(box, terms);
       box.hidden = false; btn.textContent = 'Masquer le texte';
+      const m = box.querySelector('mark'); if (m) m.scrollIntoView({ block: 'center' });
     } catch (e) { btn.textContent = 'Texte intégral'; toast('Texte indisponible : ' + (e.message || e)); }
   }
   async function vigieResume(i, btn) {
@@ -2562,14 +2608,39 @@
       ${ch ? `<div class="jump dom-ERP"><span class="bigplate sm">${esc(ch.code)}</span><div><b>${esc(ch.label)}</b><div class="hint" style="margin:0">${esc(rangeTxt(ch))} · ${ch.arts} articles</div></div><button class="btn" data-open="${ch.node}" style="margin-left:auto">Ouvrir le chapitre</button></div>` : ''}
       ${direct.map((n) => `<div class="jump dom-${n.dom}"><button class="plate" style="position:static;width:auto" data-open="${n.id}">${esc(dispNum(n))}</button><div><b>${esc(DOMAINES[n.dom].label)}</b><div class="hint" style="margin:0">${esc(n.chemin.split(' › ').slice(-1)[0])}</div></div><button class="btn" data-open="${n.id}" style="margin-left:auto">Ouvrir</button></div>`).join('')}
       ${tx}
-      ${r.ids.length || !tx ? `<h1>${r.ids.length ? r.ids.length.toLocaleString('fr-FR') + ' résultat' + (r.ids.length > 1 ? 's' : '') : 'Aucun résultat'} pour « ${esc(q)} »</h1>` : ''}
+      ${r.ids.length || !tx ? `<h1 id="resH1">${r.ids.length ? r.ids.length.toLocaleString('fr-FR') + ' résultat' + (r.ids.length > 1 ? 's' : '') : 'Aucun résultat'} pour « ${esc(q)} »</h1>` : ''}
       <p class="hint">${r.recognized.length ? 'Termes associés inclus : ' + r.recognized.map((x) => esc(x.group.key)).join(', ') + '. ' : ''}Passez en mode « Question » pour une réponse guidée.</p>
       ${shown.slice(0, 6).map((i) => hitHTML(st.idxRows[i], r.terms)).join('')}
       ${jurisHitsHTML(q, r.terms, 3)}
+      <section class="jhits vighits" id="vigHits" hidden></section>
       ${shown.slice(6).map((i) => hitHTML(st.idxRows[i], r.terms)).join('')}
       ${!r.ids.length && !tx ? '<p class="empty">Essayez un terme plus général, un synonyme, ou réactivez toutes les réglementations dans les filtres.</p>' : ''}
     </div>`;
     $('#read').scrollTop = 0;
+    if (!direct.length && !ch && !tx) vigieHits(q);
+  }
+  /* Décisions de justice (Vigie PREV) dans la recherche générale : fiches et texte intégral, chargées après coup */
+  let vigSeq = 0;
+  async function vigieHits(q) {
+    const seq = ++vigSeq;
+    if (q.trim().length < 3) return;
+    await new Promise((r) => setTimeout(r, 500)); // on attend que la frappe se pose avant d'interroger l'open data
+    if (seq !== vigSeq) return;
+    const r = await vigieChercher(q).catch(() => null);
+    const box = $('#vigHits');
+    if (seq !== vigSeq || !r || !box) return;
+    const D = st.vigie.decisions;
+    const tous = new Set([...r.fiche, ...r.integral]);
+    const ids = [...tous].sort((a, b) => (r.sc[b] || 0) + (r.integral.has(b) ? 0.5 : 0) - (r.sc[a] || 0) - (r.integral.has(a) ? 0.5 : 0) || D[b].d.localeCompare(D[a].d));
+    if (!ids.length) return;
+    D.forEach((d) => { d._integral = false; });
+    r.integral.forEach((i) => { if (!(r.sc[i] > 0)) D[i]._integral = true; });
+    box.innerHTML = `<h2>Vigie PREV — décisions de justice <span class="hint">${ids.length} décision${ids.length > 1 ? 's' : ''}</span></h2>
+      <div class="vgrid">${ids.slice(0, 4).map((i) => vigieCard(D[i], i, r.terms, true).replace('data-vgo="', `data-vgo-q="${esc(q)}" data-vgo="`)).join('')}</div>
+      <button class="linkish" data-vq="${esc(q)}">Voir les ${ids.length} décisions dans Vigie PREV</button>`;
+    box.hidden = false;
+    const vide = $('.results > p.empty'); if (vide) vide.hidden = true;
+    const h1 = $('#resH1'); if (h1 && !$('.results .hit')) h1.textContent = `Décisions de justice pour « ${q} »`;
   }
 
   // ------------------------------------------------------------------ « question » : recherche guidée
@@ -2811,6 +2882,8 @@
     if (d.juris) { go({ v: 'juris' }); return; }
     if (d.vigie) { go({ v: 'vigie' }); return; }
     if (d.vgoid) { go({ v: 'vigie', jur: 'LOC', nv: 'T', focusId: d.vgoid }); return; }
+    if (d.vgoQ != null) { go({ v: 'vigie', q: d.vgoQ, focus: +d.vgo }); return; }
+    if (d.vq != null) { go({ v: 'vigie', q: d.vq }); return; }
     if (d.vgo != null) { go({ v: 'vigie', jur: 'LOC', nv: 'T', focus: +d.vgo }); return; }
     if (d.vjur != null) { Object.assign(st.view, { jur: d.vjur, lim: 40, focus: null }); renderVigie(); return; }
     if (d.vth != null) { Object.assign(st.view, { th: d.vth, lim: 40, focus: null }); renderVigie(); return; }

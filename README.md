@@ -121,6 +121,8 @@ Documents actuels : guide pratique type M (DGSCGC, déc. 2017), guide pratique t
 
 La tuile **Vigie PREV** de l'accueil ouvre une veille des **décisions de justice** utiles à la prévention incendie en ERP : avis et rôle des commissions de sécurité, fermetures et police du maire, permis et autorisations de travaux, responsabilités, sanctions.
 
+**Recherche dans le texte intégral** : la recherche de la Vigie, comme la recherche générale, interroge aussi le texte complet des décisions (open data de la justice administrative, décisions depuis 2021). Un nom d'établissement, d'exploitant ou de commune absent des fiches (les résumés ne citent pas les noms) retrouve ainsi sa décision, signalée « Dans le texte intégral » ; le texte s'ouvre sur le passage. Pendant une recherche, toutes les pertinences sont affichées, hors sujet compris.
+
 - **Cartes résumées par IA** : pour chaque décision, deux phrases sur les faits et la solution, une ligne **« À retenir »** pour le préventionniste, le type d'établissement et le lieu de l'affaire. Les passages de la décision, la solution du juge et le texte intégral restent à un clic.
 - **Pertinence pour le service** (Essentiel, Utile, À la marge, Hors sujet) donnée par l'IA : par défaut, seules les décisions utiles et essentielles s'affichent.
 - **★ Gironde** : seules les affaires situées en Gironde sont mises en avant (commune girondine, préfet ou SDIS de la Gironde, lieu confirmé par l'IA), quel que soit le tribunal. Le TA et la CAA de Bordeaux jugent aussi d'autres départements : ces affaires-là ne sont pas étoilées.
