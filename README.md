@@ -7,7 +7,7 @@ Base de la réglementation sécurité incendie **ERP, IGH, habitation et Code du
 - une **recherche par mots-clés** instantanée (synonymes métier inclus : désenfumage ↔ évacuation des fumées, UP ↔ unité de passage…) et un mode **Question** qui comprend « ERP de type L », « 5e catégorie », etc. ;
 - une **recherche sémantique sans clé API** (modèle exécuté dans le navigateur), et la possibilité de brancher plus tard un LLM (Albert, Mistral…) ;
 - des **commentaires illustrés** (photos, schémas) sur chaque article ;
-- une **veille** : chaque modification publiée au JO est détectée avec le texte avant / après, les modifications à venir sont signalées (ex. arrêté « bois » applicable au 1er juin 2027), les **nouveaux textes du JO** qui touchent la prévention sans être suivis (habilitations, décrets modificatifs…) sont signalés, et les parutions annoncées par SiteSecurite.com sont ajoutées.
+- une **veille** : chaque modification publiée au JO est détectée avec le texte avant / après, les modifications à venir sont signalées (ex. arrêté « bois » applicable au 1er juin 2027), les **nouveaux textes du JO** qui touchent la prévention sans être suivis (habilitations, décrets modificatifs…) sont signalés le jour même de leur parution (base JORF de la DILA), et les parutions annoncées par SiteSecurite.com sont ajoutées.
 
 ## Pourquoi Légifrance plutôt que SiteSecurite.com
 

@@ -9,6 +9,7 @@ Commandes
   actus       ajoute à la veille les dernières parutions annoncées par SiteSecurite.com
   jo-amorcer  signale une première fois les textes récents du JO qui touchent la prévention sans être suivis
               (ensuite, « extraire » le fait pour chaque nouvel incrément)
+  jo-jour     lit les incréments du Journal officiel (base JORF, le jour même) pour signaler les nouveaux textes
   publier     écrit widget/data/ : le widget met lui-même Grist à jour (mode recommandé, sans clé API)
 
 Les commandes init, charger et actus écrivent directement dans Grist avec une clé API ;
@@ -326,11 +327,16 @@ JO_TITRE = re.compile(r"incendie|recevant du public|grande hauteur|effet équiva
 JO_REGISTRE = os.path.join(HERE, "..", "cache", "jo_nouveaux.json")
 
 
+JO_HORS = re.compile(r"services? (départementaux? )?d'incendie et de secours|incendies? de forêts?|feux de forêts?", re.I)
+
+
 def jo_pertinent(titre, data):
-    """Le texte concerne-t-il la prévention incendie ? Titre explicite, ou contenu qui en parle vraiment."""
-    if JO_TITRE.search(titre):
+    """Le texte concerne-t-il la prévention incendie ? Titre explicite, ou contenu qui en parle vraiment.
+    L'organisation des SDIS ou les feux de forêt ne relèvent pas de la prévention en ERP."""
+    if JO_TITRE.search(JO_HORS.sub(" ", titre)):
         return True
-    inc, erp = data.count("incendie".encode()), data.count("recevant du public".encode())
+    texte = JO_HORS.sub(" ", data.decode("utf-8", "replace"))
+    inc, erp = texte.count("incendie"), texte.count("recevant du public")
     return inc >= 3 or (inc >= 1 and erp >= 1)
 
 
@@ -387,6 +393,58 @@ def jo_ajouter(fiches):
     os.makedirs(os.path.dirname(JO_REGISTRE), exist_ok=True)
     json.dump(sorted((x for x in reg.values() if x["Date"] >= garde), key=lambda x: x["Date"], reverse=True),
               open(JO_REGISTRE, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+
+
+JORF = "https://echanges.dila.gouv.fr/OPENDATA/JORF/"
+JO_DERNIER = os.path.join(HERE, "..", "cache", "jo_jorf_dernier.txt")
+
+
+def cmd_jo_jour(args):
+    """Lit les incréments du Journal officiel (base JORF, publiés le jour même) pour signaler sans attendre
+    les nouveaux textes : la base LEGI, lue pour les textes suivis, ne reprend certains arrêtés qu'avec
+    plusieurs jours de retard, voire jamais (habilitations, agréments…)."""
+    with urllib.request.urlopen(urllib.request.Request(JORF, headers=UA), timeout=60) as r:
+        page = r.read().decode("utf-8", "replace")
+    tous = sorted(set(re.findall(r'href="(JORF_(\d{8}-\d{6})\.tar\.gz)"', page)), key=lambda x: x[1])
+    try:
+        dernier = open(JO_DERNIER, encoding="utf-8").read().strip()
+    except OSError:
+        dernier = (dt.date.today() - dt.timedelta(days=args.jours)).strftime("%Y%m%d")
+    a_lire = [(f, d) for f, d in tous if d > dernier]
+    print(f"{len(a_lire)} incrément(s) du JO à lire")
+    signales = []
+    for f, d in a_lire:
+        with urllib.request.urlopen(urllib.request.Request(JORF + f, headers=UA), timeout=600) as r:
+            buf = io.BytesIO(r.read())
+        signales += jo_textes_jorf(buf, dt.date(int(d[:4]), int(d[4:6]), int(d[6:8])))
+        os.makedirs(os.path.dirname(JO_DERNIER), exist_ok=True)
+        open(JO_DERNIER, "w", encoding="utf-8").write(d)
+    jo_ajouter(signales)
+    print(f"{len(signales)} texte(s) repéré(s), {len(jo_lire())} au registre")
+
+
+def jo_textes_jorf(buf, date_increment):
+    import legi_scan
+    from lxml import etree
+    out = []
+    with tarfile.open(fileobj=buf, mode="r:gz") as tar:
+        for m in tar:
+            if "/texte/version/" not in m.name or not m.name.endswith(".xml"):
+                continue
+            data = tar.extractfile(m).read()
+            if not any(k in data for k in legi_scan.INDICES):
+                continue
+            try:
+                root = etree.fromstring(data)
+                titre = (root.findtext(".//TITREFULL") or "").strip()
+                if legi_scan.cible(titre, False):
+                    continue  # texte suivi : ses articles arrivent par la base LEGI
+                f = jo_signaler(root, titre, data, date_increment)
+                if f:
+                    out.append(f)
+            except Exception as e:
+                print(f"texte du JO ignoré ({m.name.rsplit('/', 1)[-1]}) : {e}")
+    return out
 
 
 def nouveaux_textes(buf, cibles, date_increment=None):
@@ -629,6 +687,8 @@ def main():
     j = sub.add_parser("jo-amorcer")
     j.add_argument("--cibles", default=os.path.join(HERE, "..", "data", "cibles.json"))
     j.add_argument("--force", action="store_true")
+    jj = sub.add_parser("jo-jour")
+    jj.add_argument("--jours", type=int, default=45, help="première lecture : nombre de jours en arrière")
     pb = sub.add_parser("publier")
     pb.add_argument("fichier", nargs="?", default=os.path.join(HERE, "..", "data", "reglementation.json"))
     pb.add_argument("--dossier", default=os.path.join(HERE, "..", "widget", "data"))
@@ -639,6 +699,8 @@ def main():
         return cmd_publier(args)
     if args.cmd == "jo-amorcer":
         return cmd_jo_amorcer(args)
+    if args.cmd == "jo-jour":
+        return cmd_jo_jour(args)
     g = Grist()
     {"init": cmd_init, "charger": cmd_charger, "actus": cmd_actus}[args.cmd](g, args)
 
