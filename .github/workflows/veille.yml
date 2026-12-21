@@ -79,6 +79,11 @@ jobs:
         continue-on-error: true
         timeout-minutes: 15
 
+      - name: Nouveaux textes du Journal officiel du jour (base JORF)
+        run: python -I sync/grist_sync.py jo-jour
+        continue-on-error: true
+        timeout-minutes: 20
+
       - name: Ajouter la doctrine et les guides (dossier documents/)
         run: python -I sync/documents.py fusionner data/reglementation.json --images widget/documents
 
