@@ -217,7 +217,8 @@
         [...c.attributes].forEach((a) => {
           const k = a.name.toLowerCase(), v = a.value.trim();
           if (k === 'href' && c.tagName === 'A' && /^(https?:|mailto:|#)/i.test(v)) return;
-          if (k === 'src' && c.tagName === 'IMG' && /^(https:|data:image\/(png|jpe?g|gif|webp);)/i.test(v)) return;
+          // les schémas publiés avec le widget sont servis en relatif : on les accepte, eux seuls
+          if (k === 'src' && c.tagName === 'IMG' && /^(https:|data:image\/(png|jpe?g|gif|webp|svg\+xml);|(?:schemas|illustrations)\/[\w.-]+$)/i.test(v)) return;
           if (['alt', 'title', 'colspan', 'rowspan', 'width', 'height', 'align', 'color', 'open'].includes(k) && !/javascript:/i.test(v)) return;
           if (k === 'style') { const cs = cleanStyle(v); if (cs) { c.setAttribute('style', cs); return; } }
           c.removeAttribute(a.name);
@@ -1036,6 +1037,7 @@
       .replace(/`([^`]+)`/g, '<code>$1</code>')
       .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
       .replace(/(^|[\s(«"'])\*([^*\n]+)\*(?=[\s).,;:!?»"']|$)/g, '$1<em>$2</em>')
+      .replace(/!\[([^\]]*)\]\(((?:https:\/\/|data:image\/|schemas\/|illustrations\/)[^)\s]+)\)/g, '<img src="$2" alt="$1">')
       .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2">$1</a>');
   }
   const BLOC_MD = (l) => /^#{1,6}\s/.test(l) || /^>\s?/.test(l) || /^\s*\|.*\|\s*$/.test(l)
