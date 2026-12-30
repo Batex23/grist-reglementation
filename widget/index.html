@@ -141,6 +141,9 @@ kbd{font:12px var(--font);border:1px solid var(--line);border-bottom-width:2px;b
 .legal .mk-tir{text-indent:-1em}
 /* Les valeurs opposables : juste assez de poids pour être trouvées en balayant la page. */
 .legal .val{font-weight:680;color:var(--ink);white-space:nowrap}
+/* Renvoi vers une référence recodifiée : le lien marche, mais on le signale discrètement. */
+.ref.recod{border-bottom-style:dotted}
+.ref.recod::after{content:'·';margin-left:2px;opacity:.55}
 body.sansval .legal .val{font-weight:inherit}
 .legal table{border-collapse:collapse;margin:.6em 0;font-size:13.5px;display:block;overflow:auto;max-width:100%}
 .legal td,.legal th{border:1px solid var(--line);padding:4px 7px;vertical-align:top}

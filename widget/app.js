@@ -22,7 +22,7 @@
   // ------------------------------------------------------------------ état
   const st = {
     inGrist: false, nodes: [], byId: new Map(), byRow: new Map(), pos: new Map(), kids: new Map(),
-    refLocal: new Map(), refGlobal: new Map(), refDoc: new Map(), comments: [], veille: [], syn: null, index: null, idxRows: [],
+    refLocal: new Map(), refGlobal: new Map(), refDoc: new Map(), recod: new Map(), comments: [], veille: [], syn: null, index: null, idxRows: [],
     domOn: new Set(ORDRE_DOM), mode: 'search', view: null, active: null, pins: [], expanded: new Set(),
     token: null, sideTab: 'cmt', semOn: false,
   };
@@ -485,6 +485,14 @@
     if (m[6]) return null; // « article 12 » ne se résout que dans le même texte
     const g = st.refGlobal.get(key);
     if (g && g.length) { const same = g.find((x) => x.dom === ctx.dom); return same || g[0]; }
+    /* Le CCH a été recodifié en juillet 2021 : R. 123-45 est devenu R. 143-38. Les documents du
+       service écrits avant cette date citent tous l'ancienne numérotation, et ces renvois-là ne
+       menaient nulle part. On suit la table de correspondance jusqu'à l'article en vigueur. */
+    const r = st.recod.get(key);
+    if (r) {
+      const g2 = st.refGlobal.get(S.normNum(r.vers));
+      if (g2 && g2.length) return Object.assign(Object.create(g2[0]), { recodDe: key, recodVers: r.vers, recodObjet: r.objet });
+    }
     return null;
   }
 
@@ -501,7 +509,8 @@
         frag = frag || document.createDocumentFragment();
         frag.append(s.slice(last, m.index));
         const b = document.createElement('button');
-        b.className = 'ref'; b.type = 'button'; b.textContent = m[0]; b.dataset.ref = target.id;
+        b.className = target.recodVers ? 'ref recod' : 'ref'; b.type = 'button'; b.textContent = m[0]; b.dataset.ref = target.id;
+        if (target.recodVers) b.title = `Recodifié en ${target.recodVers} — ${target.recodObjet}`;
         b.setAttribute('aria-label', `${m[0]} : aperçu de l'article`);
         frag.append(b); last = m.index + m[0].length;
       }
@@ -3152,6 +3161,10 @@
 
   async function boot() {
     if (!st.version) st.version = await fetch('data/version.json').then((r) => r.json()).catch(() => null);
+    if (!st.recod.size) {
+      const t = await fetch('data/recodification.json').then((r) => r.json()).catch(() => ({}));
+      for (const [anc, v] of Object.entries(t)) st.recod.set(S.normNum(anc), v);
+    }
     if (!st.ss) st.ss = await fetch('data/sitesecurite.json').then((r) => r.json()).catch(() => null);
     if (!st.illus) loadIllus(await fetch('illustrations/index.json', { cache: 'no-cache' }).then((r) => r.json()).catch(() => null));
     if (!st.appl) st.appl = await fetch('data/applicable.json', { cache: 'no-cache' }).then((r) => r.json()).catch(() => null);
