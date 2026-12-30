@@ -325,6 +325,27 @@
       tags: gList(r.Mots_cles), vec: r.Vecteur || '', derniere: gDate(r.Derniere_modif_texte), pages: r.Pages || '',
       questions: r.Questions || '', questionsAgents: r.Questions_agents || '',
     })).filter((n) => n.etat !== 'ABROGE');
+    /* Les états viennent de Légifrance au moment de la dernière synchronisation : au passage d'une
+       échéance, ils sont en retard d'une journée au mieux, et d'autant plus que le document n'a pas
+       été rouvert. On les recale sur la date du jour, parce qu'un article affiché « en vigueur » le
+       lendemain de son abrogation donne une réponse fausse à quelqu'un qui instruit un dossier.
+       La grande échéance en vue est le 1er janvier 2027 : les dégagements du code du travail
+       (R. 4216) laissent la place aux bâtiments à usage professionnel du CCH (R. 144). */
+    const auj = new Date().toISOString().slice(0, 10);
+    for (const n of nodes) {
+      // on garde l'article abrogé sous les yeux : un dossier déposé avant l'échéance s'instruit
+      // encore avec lui. On le signale, on ne l'escamote pas.
+      if (n.fin && n.fin <= auj) n.perime = true;
+      if (n.etat === 'A_VENIR' && n.futDate && n.futDate <= auj) {
+        // l'article est entré en vigueur : sa version à venir est devenue son texte
+        n.texte = n.fut || n.texte; n.html = n.futHtml || n.html;
+        n.depuis = n.depuis || n.futDate;
+        n.etat = 'VIGUEUR'; n.fut = ''; n.futHtml = ''; n.futDate = null;
+      } else if (n.futDate && n.futDate <= auj && n.fut) {
+        n.texte = n.fut; n.html = n.futHtml || '';
+        n.depuis = n.futDate; n.fut = ''; n.futHtml = ''; n.futDate = null;
+      }
+    }
     nodes.forEach((n) => { if (!Array.isArray(n.hist)) n.hist = []; });
     nodes.sort((a, b) => a.ordre - b.ordre);
     st.textesModif = null;
@@ -2547,10 +2568,11 @@
     const recent = it.depuis && it.depuis >= new Date(Date.now() - 365 * 864e5).toISOString().slice(0, 10);
     if (estDoc(it.dom)) return docItemHTML(it, nc, imgs);
     const cites = st.citedBy.get(it.id) || [];
-    return `<article class="art dom-${it.dom}${it.etat === 'A_VENIR' ? ' abroge' : ''}" id="a-${it.id}" data-art="${it.id}">
+    return `<article class="art dom-${it.dom}${it.etat === 'A_VENIR' || it.perime ? ' abroge' : ''}" id="a-${it.id}" data-art="${it.id}">
       <button class="plate" data-focus="${it.id}" aria-label="Commentaires et historique de ${esc(dispNum(it))}">${esc(dispNum(it))}${it.etat === 'A_VENIR' ? '<small>à venir</small>' : ''}</button>
       <div class="artbody">
         ${cites.length ? `<div class="cited top"><span>Commenté dans</span>${cites.slice(0, 6).map((c) => `<button class="docref dom-DOC" data-open="${c.id}" title="${esc(c.titre)}">${esc(dispNum(c))}<em>${esc(c.titre)}</em></button>`).join('')}${cites.length > 6 ? `<span class="hint">+${cites.length - 6}</span>` : ''}</div>` : ''}
+        ${it.perime ? `<p class="pill warn">Abrogé depuis le ${fmtDate(it.fin)} — conservé pour les dossiers déposés avant cette date</p>` : ''}
         ${it.etat === 'A_VENIR' ? `<p class="pill warn">Entre en vigueur le ${fmtDate(it.futDate)}</p>` : `<div class="legal">${safeHTML(it.html, it.texte)}</div>`}
         ${it.nota ? `<div class="nota"><b>Nota :</b> ${esc(it.nota)}</div>` : ''}
         ${figHTML(it)}
