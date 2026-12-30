@@ -5,6 +5,11 @@
 
   const ch = (...v) => JSON.stringify({ choices: v });
   const DOMS = ['ERP', 'IGH', 'HAB', 'CDT', 'CCH', 'DOC', 'CIRC'];
+  /* Thèmes des bonnes pratiques : l'ordre fait la navigation, du plus général au plus particulier. */
+  const THEMES_BP = ['Instruction des dossiers et commissions', 'Construction et généralités', 'Aménagements intérieurs', 'Désenfumage',
+    'Moyens de secours et installations', 'Chauffage, gaz et cuisines', 'Défense extérieure contre l’incendie', 'Accessibilité',
+    'Types J et U — soins et personnes âgées', 'Type M — magasins', 'Types particuliers d’ERP', '5e catégorie',
+    'Chapiteaux et structures', 'Parcs de stationnement', 'Habitation', 'IGH', 'Bois et matériaux biosourcés', 'Divers'];
   const NATURES = ['Modification', 'Nouvel article', 'Abrogation', 'Modification à venir', 'Parution SiteSecurite', 'Nouveau document', 'Document mis à jour', 'Document retiré', 'Circulaire abrogée', 'Nouveau texte au JO'];
 
   // [id, type, widgetOptions?, formule déclencheur?]
@@ -27,6 +32,15 @@
       ['Auteur', 'Text', null, 'user.Name'], ['Auteur_email', 'Text', null, 'user.Email'],
       ['Cree_le', 'DateTime:Europe/Paris', null, 'NOW()'],
     ],
+    REG_Pratiques: [
+      ['Titre', 'Text'], ['Theme', 'Choice', ch(...THEMES_BP)],
+      ['Nature', 'Choice', ch('Position CCDSA', 'Doctrine SDIS 33', 'Doctrine autre service', 'Guide officiel', 'Guide professionnel', 'Précédent', 'Retour terrain', 'Fiche technique', 'Notice type')],
+      ['Texte', 'Text'], ['Articles', 'Text'], ['Reference', 'Text'], ['Source', 'Text'],
+      ['Statut', 'Choice', ch('À relire', 'Validé', 'Archivé')],
+      ['Alertes', 'Text'], ['Images', 'Attachments'], ['Cle', 'Text'],
+      ['Auteur', 'Text', null, 'user.Name'], ['Auteur_email', 'Text', null, 'user.Email'],
+      ['Cree_le', 'DateTime:Europe/Paris', null, 'NOW()'], ['Maj_le', 'Date'],
+    ],
     REG_Veille: [
       ['Date', 'Date'], ['Domaine', 'Choice', ch(...DOMS, 'Divers')],
       ['Nature', 'Choice', ch(...NATURES)],
@@ -37,12 +51,12 @@
     REG_Synonymes: [['Terme', 'Text'], ['Equivalents', 'Text']],
     REG_Parametres: [['Cle', 'Text'], ['Valeur', 'Text']],
   };
-  const DATE_COLS = new Set(['En_vigueur_depuis', 'Fin_de_vigueur', 'Date_a_venir', 'Derniere_modif_texte', 'Mis_a_jour', 'Date', 'Date_effet']);
+  const DATE_COLS = new Set(['En_vigueur_depuis', 'Fin_de_vigueur', 'Date_a_venir', 'Derniere_modif_texte', 'Mis_a_jour', 'Date', 'Date_effet', 'Maj_le']);
   const SYNC_FIELDS = ['Identifiant', 'Parent', 'Type', 'Domaine', 'Numero', 'Titre', 'Chemin', 'Niveau', 'Ordre', 'Texte', 'Texte_HTML',
     'Nota', 'Etat', 'En_vigueur_depuis', 'Fin_de_vigueur', 'Historique', 'Version_a_venir', 'Version_a_venir_HTML', 'Date_a_venir',
     'A_venir_par', 'Texte_officiel', 'Derniere_modif_texte', 'Lien_Legifrance', 'Vecteur', 'Pages', 'Questions'];
   const COMPARE = ['Texte', 'Etat', 'Version_a_venir', 'Titre', 'Chemin', 'Domaine', 'Numero', 'Ordre', 'Parent', 'Vecteur', 'Texte_HTML', 'Historique', 'Pages', 'Lien_Legifrance', 'Nota', 'Questions'];
-  const SCHEMA_VERSION = '4';
+  const SCHEMA_VERSION = '5';
 
   const ts = (iso) => { if (!iso) return null; const [y, m, d] = iso.slice(0, 10).split('-').map(Number); return Date.UTC(y, m - 1, d) / 1000; };
   const iso = (v) => (v == null || v === '' ? '' : typeof v === 'number' ? new Date(v * 1000).toISOString().slice(0, 10) : String(v).slice(0, 10));
@@ -338,6 +352,39 @@
 
   /* Vérifie la version publiée et met le document à jour si besoin.
      Renvoie {etat: 'a_jour' | 'maj' | 'occupe' | 'lecture_seule', version, resultat} */
+  /* Fiches de bonnes pratiques : la doctrine du groupement est interne au SDIS, elle n'est donc pas
+     publiée avec le widget. Elle est versée dans REG_Pratiques depuis un fichier que l'agent choisit
+     lui-même, et ne quitte jamais son document Grist. La clé « Cle » fait le lien. Une fiche déjà relue par un agent
+     (statut autre que « À relire ») n'est jamais réécrite : le travail de relecture prime sur le mien. */
+  async function semerPratiques(ad, fiches) {
+    if (!fiches || !fiches.length) return { ajout: 0, maj: 0, garde: 0 };
+    const tb = await ad.tables();
+    if (!tb.has('REG_Pratiques')) return { ajout: 0, maj: 0, garde: 0 };
+    const vues = await ad.fetch('REG_Pratiques');
+    const parCle = new Map(vues.filter((r) => r.Cle).map((r) => [r.Cle, r]));
+    const neuf = [], chg = [];
+    for (const f of fiches) {
+      const champs = {
+        Titre: f.titre || '', Theme: f.theme || 'Divers', Nature: f.nature || '', Texte: f.texte || '',
+        Articles: f.articles || '', Reference: f.reference || '', Source: f.source || '',
+        Alertes: (f.alertes || []).join('\n'), Cle: f.cle,
+      };
+      const v = parCle.get(f.cle);
+      if (!v) neuf.push({ ...champs, Statut: f.statut || 'À relire', Auteur: f.auteur || 'Groupement prévention' });
+      else if ((v.Statut || 'À relire') === 'À relire') chg.push([v.id, champs]);
+    }
+    if (neuf.length) {
+      const cols = {};
+      for (const k of Object.keys(neuf[0])) cols[k] = neuf.map((r) => r[k]);
+      await ad.apply([['BulkAddRecord', 'REG_Pratiques', neuf.map(() => null), cols]]);
+    }
+    for (const paquet of decouper(chg, 80)) {
+      await ad.apply(paquet.map(([id, ch]) => ['UpdateRecord', 'REG_Pratiques', id, ch]));
+    }
+    return { ajout: neuf.length, maj: chg.length, garde: parCle.size - chg.length };
+  }
+  const decouper = (a, n) => { const o = []; for (let i = 0; i < a.length; i += n) o.push(a.slice(i, i + n)); return o; };
+
   async function update(ad, { onProgress, force } = {}) {
     const v = await getJSON('data/version.json');
     try { await migrate(ad); } catch (e) { console.warn('mise à niveau des tables', e); }
@@ -358,5 +405,5 @@
     }
   }
 
-  global.RegSync = { SCHEMA, GristAdapter, MemoryAdapter, missingTables, install, migrate, update, apply, getParam, ensureOptional };
+  global.RegSync = { SCHEMA, GristAdapter, MemoryAdapter, missingTables, install, migrate, update, apply, getParam, ensureOptional, semerPratiques };
 })(window);

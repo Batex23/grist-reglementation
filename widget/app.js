@@ -22,7 +22,7 @@
   // ------------------------------------------------------------------ état
   const st = {
     inGrist: false, nodes: [], byId: new Map(), byRow: new Map(), pos: new Map(), kids: new Map(),
-    refLocal: new Map(), refGlobal: new Map(), refDoc: new Map(), recod: new Map(), comments: [], veille: [], syn: null, index: null, idxRows: [],
+    refLocal: new Map(), refGlobal: new Map(), refDoc: new Map(), recod: new Map(), comments: [], veille: [], bp: [], bpRows: [], bpBy: new Map(), bpIndex: null, syn: null, index: null, idxRows: [],
     domOn: new Set(ORDRE_DOM), mode: 'search', view: null, active: null, pins: [], expanded: new Set(),
     token: null, sideTab: 'cmt', semOn: false,
   };
@@ -308,9 +308,9 @@
     await loadAgents();
     const get = async (name) => { try { return await st.ad.fetch(name); } catch (e) { console.warn(name, e); return []; } };
     const opt = async (name) => { try { return await st.ad.fetch(name); } catch (e) { return null; } };
-    const [reg, com, vei, syn, par, sch] = await Promise.all([get('REG_Articles'), get('REG_Commentaires'), get('REG_Veille'), get('REG_Synonymes'), get('REG_Parametres'), opt('REG_Schemas')]);
+    const [reg, com, vei, syn, par, sch, pra] = await Promise.all([get('REG_Articles'), get('REG_Commentaires'), get('REG_Veille'), get('REG_Synonymes'), get('REG_Parametres'), opt('REG_Schemas'), opt('REG_Pratiques')]);
     st.params = Object.fromEntries(par.map((p) => [p.Cle, p.Valeur]));
-    return { reg, com, vei, syn, sch };
+    return { reg, com, vei, syn, sch, pra };
   }
 
   function ingest(data) {
@@ -349,6 +349,7 @@
       const p = st.byId.get(n.parent); if (p) p.count = (p.count || 0) + n.count;
     }
     ingestComments(data.com);
+    ingestPratiques(data.pra);
     buildCitations();
     st.veille = data.vei.map((v) => ({
       row: v.id, date: gDate(v.Date), dom: v.Domaine || 'Divers', nature: v.Nature || '', titre: v.Titre || '', art: v.Article || 0,
@@ -399,9 +400,10 @@
     for (const n of st.nodes) {
       if (n.type === 'Texte') continue;
       const cm = (st.cmtBy.get(n.row) || []).map((c) => cmtPlain(c.texte)).join(' ');
+      const bp = pratiquesOf(n).map((p) => bpPlain(p)).join(' ');
       docs.push({
         key: n.id, vec: n.vec,
-        fields: { num: n.type === 'Article' ? n.num + ' ' + dispNum(n) : '', path: (n.chemin.split(' › ').slice(-3).join(' ')) + ' ' + n.titre, body: (n.texte || '') + ' ' + (n.fut || ''), qa: (n.questions || '') + ' . ' + (n.questionsAgents || ''), extra: n.tags.join(' ') + ' ' + cm },
+        fields: { num: n.type === 'Article' ? n.num + ' ' + dispNum(n) : '', path: (n.chemin.split(' › ').slice(-3).join(' ')) + ' ' + n.titre, body: (n.texte || '') + ' ' + (n.fut || ''), qa: (n.questions || '') + ' . ' + (n.questionsAgents || ''), extra: n.tags.join(' ') + ' ' + cm + ' ' + bp },
       });
       st.idxRows.push(n);
     }
@@ -480,11 +482,12 @@
     if (m[1]) key = m[1].toUpperCase() + m[2];
     else if (m[3]) key = m[3].toUpperCase() + m[4] + (m[5] ? m[5].toUpperCase() : '');
     else key = m[7] + (m[8] ? m[8].toUpperCase() : '');
-    const local = st.refLocal.get(ctx.legitext + '|' + key);
+    // une fiche de bonnes pratiques n'appartient à aucun texte : elle n'a pas de contexte local
+    const local = ctx && st.refLocal.get(ctx.legitext + '|' + key);
     if (local && local !== ctx) return local;
     if (m[6]) return null; // « article 12 » ne se résout que dans le même texte
     const g = st.refGlobal.get(key);
-    if (g && g.length) { const same = g.find((x) => x.dom === ctx.dom); return same || g[0]; }
+    if (g && g.length) { const same = ctx && g.find((x) => x.dom === ctx.dom); return same || g.find((x) => x.dom === 'ERP') || g[0]; }
     /* Le CCH a été recodifié en juillet 2021 : R. 123-45 est devenu R. 143-38. Les documents du
        service écrits avant cette date citent tous l'ancienne numérotation, et ces renvois-là ne
        menaient nulle part. On suit la table de correspondance jusqu'à l'article en vigueur. */
@@ -613,6 +616,8 @@
     else if (view.v === 'appl') renderAppl();
     else if (view.v === 'juris') renderJuris(view.q, view.sec, view.focus);
     else if (view.v === 'vigie') renderVigie();
+    else if (view.v === 'bp') renderBP(view.theme, view.f);
+    else if (view.v === 'bpf') renderBPFiche(view.row);
     renderTree();
   }
   window.addEventListener('popstate', (e) => { if (e.state) go(e.state, false); });
@@ -962,7 +967,14 @@
         <span>${esc(DOMAINES[d].label)}</span>
         <small>${a.length.toLocaleString('fr-FR')} articles · dernière modification ${fmtDate(last)}${nf ? ` · ${nf} à venir` : ''}</small></button>`;
     }).join('') + (st.vres ? `<button class="sign dom-VIGIE" data-vigie="1"><b>Vigie PREV</b><span>Décisions de justice · France</span>
-        <small>${st.vres.total.toLocaleString('fr-FR')} décisions depuis ${new Date(st.vres.depuis).getFullYear()} · ★ ${st.vres.locaux} en Gironde${st.vres.mois ? ` · ${st.vres.mois} ce mois-ci` : ''}</small></button>` : '');
+        <small>${st.vres.total.toLocaleString('fr-FR')} décisions depuis ${new Date(st.vres.depuis).getFullYear()} · ★ ${st.vres.locaux} en Gironde${st.vres.mois ? ` · ${st.vres.mois} ce mois-ci` : ''}</small></button>` : '')
+      + ((st.bp && st.bp.length) || st.hasBP ? (() => {
+        const n = (st.bp || []).filter((p) => p.statut !== 'Archivé').length;
+        const th = new Set((st.bp || []).map((p) => p.theme)).size;
+        const rl = (st.bp || []).filter((p) => p.statut === 'À relire').length;
+        return `<button class="sign dom-BP" data-bp-board="1"><b>Bonnes pratiques</b><span>La doctrine du groupement prévention</span>
+          <small>${n} fiche${n > 1 ? 's' : ''} · ${th} thème${th > 1 ? 's' : ''}${rl ? ` · ${rl} à relire` : ''} · accrochées aux articles</small></button>`;
+      })() : '');
     const vloc = st.vres && st.vres.derniers_locaux.length
       ? `<section class="vhome"><h2>★ Vigie PREV — en Gironde</h2><ul class="list">${st.vres.derniers_locaux.map((d) => `<li class="dom-VIGIE"><button data-vgoid="${esc(d.id)}"><span class="mini">${esc(d.id.split('-')[0].replace(/\d+$/, ''))}</span><span>${esc(d.com || 'Gironde')} · ${esc(d.jn)} · ${esc(fmtDate(d.d))}<span class="sub">${esc(d.a ? (d.a.length > 140 ? d.a.slice(0, 140).replace(/\s\S*$/, '') + '…' : d.a) : (d.th.filter((x) => x !== 'Autre').join(' · ') || 'Prévention ERP'))}</span></span></button></li>`).join('')}</ul></section>`
       : '';
@@ -1014,6 +1026,241 @@
     }
     return { keys: out, bad };
   }
+  // ------------------------------------------------------------------ bonnes pratiques du GPREV
+  /* Les fiches sont écrites en Markdown : c'est le format le plus simple à relire et à corriger
+     dans Grist. Rendu : Markdown → HTML → même assainissement que les commentaires → renvois
+     cliquables vers les articles cités. Une fiche n'est pas rangée dans un dossier : elle est
+     accrochée aux articles qu'elle éclaire, et c'est ce qui rend le doublon impossible. */
+  function mdInline(s) {
+    return esc(s)
+      .replace(/`([^`]+)`/g, '<code>$1</code>')
+      .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+      .replace(/(^|[\s(«"'])\*([^*\n]+)\*(?=[\s).,;:!?»"']|$)/g, '$1<em>$2</em>')
+      .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2">$1</a>');
+  }
+  const BLOC_MD = (l) => /^#{1,6}\s/.test(l) || /^>\s?/.test(l) || /^\s*\|.*\|\s*$/.test(l)
+    || /^\s*([-*+•]|\d{1,2}[.)])\s/.test(l) || /^(\*\*\*|---|___)\s*$/.test(l);
+  function mdHTML(src) {
+    const L = String(src || '').replace(/\r/g, '').split('\n');
+    const cells = (r) => r.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
+    let h = '', i = 0;
+    while (i < L.length) {
+      if (!L[i].trim()) { i++; continue; }
+      const l = L[i]; let m;
+      if ((m = l.match(/^(#{1,6})\s+(.*)$/))) { const v = Math.min(m[1].length + 1, 5); h += `<h${v}>${mdInline(m[2])}</h${v}>`; i++; continue; }
+      if (/^(\*\*\*|---|___)\s*$/.test(l)) { h += '<hr>'; i++; continue; }
+      if (/^>\s?/.test(l)) {
+        const b = []; while (i < L.length && /^>\s?/.test(L[i])) b.push(L[i++].replace(/^>\s?/, ''));
+        h += `<blockquote>${mdHTML(b.join('\n'))}</blockquote>`; continue;
+      }
+      if (/^\s*\|.*\|\s*$/.test(l) && /^\s*\|[\s:|-]+\|\s*$/.test(L[i + 1] || '')) {
+        const head = cells(L[i]); i += 2; const body = [];
+        while (i < L.length && /^\s*\|.*\|\s*$/.test(L[i])) body.push(cells(L[i++]));
+        h += `<table><thead><tr>${head.map((c) => `<th>${mdInline(c)}</th>`).join('')}</tr></thead><tbody>${body.map((r) =>
+          `<tr>${r.map((c) => `<td>${mdInline(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+        continue;
+      }
+      if ((m = l.match(/^\s*([-*+•]|\d{1,2}[.)])\s+/))) {
+        const ord = /\d/.test(m[1]); const items = [];
+        while (i < L.length) {
+          const mm = L[i].match(/^\s*([-*+•]|\d{1,2}[.)])\s+(.*)$/);
+          if (!mm || /\d/.test(mm[1]) !== ord) break;
+          const b = [mm[2]]; i++;
+          while (i < L.length && L[i].trim() && !BLOC_MD(L[i])) b.push(L[i++].trim());
+          items.push(b.join(' '));
+        }
+        const t = ord ? 'ol' : 'ul';
+        h += `<${t}>${items.map((x) => `<li>${mdInline(x)}</li>`).join('')}</${t}>`;
+        continue;
+      }
+      const buf = [];
+      while (i < L.length && L[i].trim() && !BLOC_MD(L[i])) buf.push(L[i++].trim());
+      if (buf.length) h += `<p>${mdInline(buf.join(' '))}</p>`; else i++;
+    }
+    return h;
+  }
+  const BP_STATUTS = new Set(['À relire', 'Validé', 'Archivé']);
+  function ingestPratiques(rows) {
+    st.hasBP = rows !== null;
+    st.bp = (rows || []).map((r) => ({
+      row: r.id, titre: r.Titre || '', theme: r.Theme || 'Divers', nature: r.Nature || '',
+      texte: r.Texte || '', arts: parseArts(r.Articles).keys, artsBruts: r.Articles || '',
+      ref: r.Reference || '', source: r.Source || '', statut: BP_STATUTS.has(r.Statut) ? r.Statut : 'À relire',
+      alertes: String(r.Alertes || '').split('\n').map((x) => x.trim()).filter(Boolean),
+      images: gList(r.Images).concat(jsonList(r.Images_data)),
+      auteur: r.Auteur || '', email: normEmail(r.Auteur_email), agentId: r.Agent ? refId(r.Agent) : null,
+      date: typeof r.Cree_le === 'number' ? new Date(r.Cree_le * 1000).toISOString() : (r.Cree_le || ''),
+    })).filter((p) => p.titre || p.texte);
+    st.bpBy = new Map();
+    for (const p of st.bp) for (const k of p.arts) {
+      if (!st.bpBy.has(k)) st.bpBy.set(k, []);
+      st.bpBy.get(k).push(p);
+    }
+ 
+    st.bpRows = st.bp.filter((p) => p.statut !== 'Archivé');
+    st.bpIndex = new S.Index(st.bpRows.map((p) => ({
+      key: 'bp' + p.row,
+      fields: { num: '', qa: p.titre, path: p.theme + ' ' + p.nature + ' ' + p.ref, body: bpTexte(p), extra: p.artsBruts + ' ' + p.source },
+    })));
+  }
+  function pratiquesOf(n) { return (st.bpBy && n && n.type === 'Article' && st.bpBy.get(illusKey(n.dom, n.num))) || []; }
+  /* Les blocs sont collés par textContent : on les sépare avant, sinon « ## La question » se soude
+     à la phrase qui suit et l'aperçu commence par un titre. */
+  const bpTexte = (p) => cmtPlain(mdHTML(p.texte).replace(/<\/(p|li|h\d|tr|blockquote|div)>/g, ' $& '));
+  const bpPlain = (p) => (p.titre + ' . ' + bpTexte(p)).replace(/\s+/g, ' ').trim();
+  /* L'aperçu d'une fiche : son fond, pas ses intertitres. */
+  const bpResume = (p) => String(p.texte || '').split('\n')
+    .filter((l) => l.trim() && !/^#{1,6}\s/.test(l) && !/^(\*\*\*|---|___)\s*$/.test(l))
+    .join(' ').replace(/^\s*[-*+•]\s*/, '').replace(/\s+/g, ' ').trim();
+
+  function bpChip(p) {
+    const n = p.arts.length;
+    return `<li class="bpc st-${p.statut === 'Validé' ? 'ok' : p.statut === 'Archivé' ? 'ar' : 'rl'}"><button data-bp="${p.row}">
+      <span class="bpt">${esc(p.titre || 'Sans titre')}</span>
+      <span class="bpm">${esc(p.nature || 'Fiche')}${p.ref ? ' · ' + esc(p.ref) : ''}${n ? ` · ${n} article${n > 1 ? 's' : ''}` : ''}</span>
+      <span class="bps">${esc(bpResume(p).slice(0, 170))}</span></button></li>`;
+  }
+
+  function renderBP(theme, filtre) {
+    setSide(false);
+    const all = st.bp || [];
+    const st2 = filtre || 'tout';
+    const vus = all.filter((p) => (st2 === 'tout' ? p.statut !== 'Archivé' : st2 === 'archive' ? p.statut === 'Archivé' : p.statut === 'À relire'));
+    const par = new Map();
+    for (const p of vus) { if (!par.has(p.theme)) par.set(p.theme, []); par.get(p.theme).push(p); }
+    const themes = [...par.keys()].sort((a, b) => par.get(b).length - par.get(a).length);
+    const arelire = all.filter((p) => p.statut === 'À relire').length;
+    const sel = theme && par.has(theme) ? theme : null;
+    const liste = sel ? par.get(sel) : vus;
+    $('#read').innerHTML = `<div class="bp">
+      <header class="bph">
+        <h1>Les bonnes pratiques du GPREV</h1>
+        <p class="lead">La doctrine du groupement prévention : positions de la CCDSA, notes de service, retours de
+          terrain. Chaque fiche est accrochée aux articles qu'elle éclaire — elle réapparaît quand vous lisez l'article.</p>
+        <div class="bpf">
+          <button class="chip${st2 === 'tout' ? ' on' : ''}" data-bpf="tout">En vigueur <b>${all.filter((p) => p.statut !== 'Archivé').length}</b></button>
+          <button class="chip${st2 === 'relire' ? ' on' : ''}" data-bpf="relire">À relire <b>${arelire}</b></button>
+          <button class="chip${st2 === 'archive' ? ' on' : ''}" data-bpf="archive">Archivées <b>${all.filter((p) => p.statut === 'Archivé').length}</b></button>
+          <button class="chip add" data-bpnew="1">+ Nouvelle fiche</button>
+        </div>
+      </header>
+      ${all.length ? `<nav class="bpnav" aria-label="Thèmes">
+        <button class="tb${sel ? '' : ' on'}" data-bpt="">Tous les thèmes <b>${vus.length}</b></button>
+        ${themes.map((t) => `<button class="tb${t === sel ? ' on' : ''}" data-bpt="${esc(t)}">${esc(t)} <b>${par.get(t).length}</b></button>`).join('')}
+      </nav>
+      <ul class="bplist">${liste.map(bpChip).join('')}</ul>`
+      : `<p class="hint">Aucune fiche pour l'instant. « + Nouvelle fiche » pour écrire la première, ou importez le fichier préparé pour Grist.</p>`}
+      </div>`;
+    $('#read').scrollTop = 0;
+  }
+
+  function renderBPFiche(row) {
+    setSide(false);
+    const p = (st.bp || []).find((x) => x.row === +row);
+    if (!p) { go({ v: 'bp' }); return; }
+    const arts = p.arts.map((k) => { const g = st.refGlobal.get(S.normNum(k.split(':')[1])); return g && g[0]; }).filter(Boolean);
+    const voisines = (st.bp || []).filter((x) => x.row !== p.row && x.arts.some((k) => p.arts.includes(k))).slice(0, 6);
+    $('#read').innerHTML = `<div class="bp one">
+      <nav class="bpback"><button data-bpt="${esc(p.theme)}">← ${esc(p.theme)}</button></nav>
+      <article class="bpfiche st-${p.statut === 'Validé' ? 'ok' : p.statut === 'Archivé' ? 'ar' : 'rl'}">
+        <h1>${esc(p.titre || 'Sans titre')}</h1>
+        <p class="bpmeta">${esc(p.nature || 'Fiche')}${p.ref ? ' · ' + esc(p.ref) : ''}${p.source ? ' · ' + esc(p.source) : ''}
+          <span class="bpst">${esc(p.statut)}</span></p>
+        ${p.statut === 'À relire' ? `<div class="bpwarn"><b>À relire.</b> Cette fiche a été reconstituée à partir des documents du groupement :
+          son fond n'a pas encore été validé. Vérifiez-la avant de l'opposer.${p.alertes.length ? '' : ''}</div>` : ''}
+        ${p.statut === 'Archivé' ? '<div class="bpwarn ar"><b>Archivée.</b> Conservée pour mémoire : ne plus l’appliquer.</div>' : ''}
+        ${p.alertes.length ? `<ul class="bpal">${p.alertes.map((a) => `<li>${esc(a)}</li>`).join('')}</ul>` : ''}
+        <div id="bpcorps"></div>
+        ${p.images.length ? `<div class="thumbs big">${p.images.map((u) => `<img src="${esc(u)}" loading="lazy" data-zoom alt="">`).join('')}</div>` : ''}
+        ${arts.length ? `<section class="bparts"><h2>Articles éclairés par cette fiche</h2>
+          <ul class="list">${arts.map((n) => `<li class="dom-${n.dom}"><button data-open="${n.id}"><span class="mini">${esc(dispNum(n).replace('Art. ', ''))}</span><span>${esc(n.titre || n.chemin.split(' › ').slice(-1)[0] || '')}</span></button></li>`).join('')}</ul></section>` : ''}
+        ${voisines.length ? `<section class="bparts"><h2>Autres fiches sur les mêmes articles</h2><ul class="bplist mini">${voisines.map(bpChip).join('')}</ul></section>` : ''}
+        <footer class="bpfoot">
+          <button class="linkbtn" data-bpedit="${p.row}">Corriger cette fiche</button>
+          ${p.statut !== 'Validé' ? `<button class="linkbtn" data-bpok="${p.row}">Marquer « Validé »</button>` : ''}
+          <span class="hint">${p.auteur ? 'Saisie par ' + esc(p.auteur) + (p.date ? ' le ' + fmtDate(p.date.slice(0, 10)) : '') : ''}</span>
+        </footer>
+      </article></div>`;
+    const box = $('#bpcorps');
+    const d = document.createElement('div');
+    d.className = 'legal bpmd';
+    d.innerHTML = cmtHTML(mdHTML(p.texte)).replace(/^<div class="txt rich">|<\/div>$/g, '');
+    linkify(d, null);
+    box.appendChild(d);
+    $('#read').scrollTop = 0;
+  }
+
+  /* Saisie et correction d'une fiche, dans la page même : le Markdown se relit mieux en grand. */
+  const BP_THEMES = ['Instruction des dossiers et commissions', 'Construction et généralités', 'Aménagements intérieurs', 'Désenfumage',
+    'Moyens de secours et installations', 'Chauffage, gaz et cuisines', 'Défense extérieure contre l’incendie', 'Accessibilité',
+    'Types J et U — soins et personnes âgées', 'Type M — magasins', 'Types particuliers d’ERP', '5e catégorie',
+    'Chapiteaux et structures', 'Parcs de stationnement', 'Habitation', 'IGH', 'Bois et matériaux biosourcés', 'Divers'];
+  const BP_NATURES = ['Position CCDSA', 'Doctrine SDIS 33', 'Doctrine autre service', 'Guide officiel', 'Guide professionnel',
+    'Précédent', 'Retour terrain', 'Fiche technique', 'Notice type'];
+
+  function bpEdit(p) {
+    setSide(false);
+    if (st.hasBP === false) { toast('La table des bonnes pratiques n’existe pas encore : lancez « Installer / mettre à jour » dans les réglages.'); return; }
+    const v = p || { titre: '', theme: 'Divers', nature: 'Retour terrain', texte: '', artsBruts: '', ref: '', source: '', statut: 'À relire', alertes: [] };
+    $('#read').innerHTML = `<div class="bp one"><nav class="bpback"><button data-bp-board="1">← Les bonnes pratiques</button></nav>
+      <form class="bpform" id="bpform">
+        <h1>${p ? 'Corriger la fiche' : 'Nouvelle fiche'}</h1>
+        <label>Titre<input name="titre" value="${esc(v.titre)}" placeholder="Ce que la fiche tranche, en une ligne" required></label>
+        <div class="row2">
+          <label>Thème<select name="theme">${BP_THEMES.map((t) => `<option${t === v.theme ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></label>
+          <label>Nature<select name="nature">${BP_NATURES.map((t) => `<option${t === v.nature ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></label>
+        </div>
+        <div class="row2">
+          <label>Référence<input name="ref" value="${esc(v.ref)}" placeholder="Position 33 · séance du 13 novembre 2002"></label>
+          <label>Source<input name="source" value="${esc(v.source)}" placeholder="Bonnes pratiques SDIS.pdf"></label>
+        </div>
+        <label>Articles éclairés<input name="articles" value="${esc(v.artsBruts)}" placeholder="CO 2, M 2, R. 143-38">
+          <small class="hint" id="bpok2"></small></label>
+        <label>Texte de la fiche <small class="hint">Markdown : <code>##</code> titre, <code>**gras**</code>, <code>- </code> liste, <code>| a | b |</code> tableau. Les articles cités deviennent cliquables.</small>
+          <textarea name="texte" rows="18" placeholder="## La question&#10;&#10;…&#10;&#10;## La position&#10;&#10;…">${esc(v.texte)}</textarea></label>
+        <label class="row2"><span>Statut<select name="statut">${['À relire', 'Validé', 'Archivé'].map((t) => `<option${t === v.statut ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></span>
+          <span>Avertissements, un par ligne<textarea name="alertes" rows="2">${esc(v.alertes.join('\n'))}</textarea></span></label>
+        <div class="bptools"><button type="button" class="linkbtn" id="bpprev">Aperçu</button></div>
+        <div class="cmt-prev" id="bpprevbox" hidden></div>
+        <button class="btn" type="submit">${p ? 'Enregistrer' : 'Créer la fiche'}</button>
+      </form></div>`;
+    const f = $('#bpform');
+    const maj = () => {
+      const r = parseArts(f.articles.value);
+      $('#bpok2').textContent = r.keys.length || r.bad.length
+        ? `${r.keys.length} article${r.keys.length > 1 ? 's' : ''} reconnu${r.keys.length > 1 ? 's' : ''}${r.bad.length ? ' · non trouvé : ' + r.bad.join(', ') : ''}`
+        : '';
+    };
+    f.articles.addEventListener('input', maj); maj();
+    const box = $('#bpprevbox');
+    const pv = () => {
+      box.innerHTML = '';
+      const d = document.createElement('div'); d.className = 'legal bpmd';
+      d.innerHTML = cmtHTML(mdHTML(f.texte.value)).replace(/^<div class="txt rich">|<\/div>$/g, '');
+      linkify(d, null); box.appendChild(d);
+    };
+    $('#bpprev').addEventListener('click', () => { box.hidden = !box.hidden; if (!box.hidden) pv(); });
+    f.texte.addEventListener('input', () => { if (!box.hidden) pv(); });
+    f.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const rec = {
+        Titre: f.titre.value.trim(), Theme: f.theme.value, Nature: f.nature.value, Texte: f.texte.value.trim(),
+        Articles: f.articles.value.trim(), Reference: f.ref.value.trim(), Source: f.source.value.trim(),
+        Statut: f.statut.value, Alertes: f.alertes.value.trim(), Maj_le: new Date().toISOString().slice(0, 10),
+      };
+      const b = $('button[type=submit]', f); b.disabled = true; b.textContent = 'Enregistrement…';
+      const ok = await act([p ? ['UpdateRecord', 'REG_Pratiques', p.row, rec] : ['AddRecord', 'REG_Pratiques', null, rec]]);
+      if (ok) { toast(p ? 'Fiche enregistrée' : 'Fiche créée'); await reload(); go({ v: 'bp', theme: rec.Theme }); }
+      else { b.disabled = false; b.textContent = p ? 'Enregistrer' : 'Créer la fiche'; }
+    });
+    $('#read').scrollTop = 0;
+  }
+  async function bpValider(row) {
+    if (await act([['UpdateRecord', 'REG_Pratiques', row, { Statut: 'Validé', Alertes: '', Maj_le: new Date().toISOString().slice(0, 10) }]])) {
+      toast('Fiche validée'); await reload(); go({ v: 'bpf', row }, false);
+    }
+  }
+
   /* Schémas ajoutés par les agents (table REG_Schemas) : images chargées une fois en mémoire */
   async function loadUserIllus(rows) {
     st.hasSchemas = rows !== null;
@@ -2263,6 +2510,7 @@
       <div class="artbody">
         <h3 class="doctitle">${esc(it.titre)}</h3>
         <div class="legal">${safeHTML(it.html, it.texte)}</div>
+        ${bpHTML(it)}
         <div class="meta">
           ${pagesLabel(it) ? `<span class="pill">${esc(pagesLabel(it))}</span>` : ''}
           ${it.etat === 'ABROGE' ? '<span class="pill warn">Texte abrogé</span>' : ''}
@@ -2277,6 +2525,14 @@
           ${it.lien ? `<a class="ss" href="${esc(it.lien)}" target="_blank" rel="noopener">${/^https?:/.test(it.lien) ? 'Légifrance' : 'PDF ' + esc(pagesLabel(it))} ↗</a>` : ''}
         </div>
       </div></article>`;
+  }
+
+  /* Bandeau discret sous l'article : les fiches du groupement qui l'éclairent. */
+  function bpHTML(it) {
+    const ps = pratiquesOf(it).filter((p) => p.statut !== 'Archivé');
+    if (!ps.length) return '';
+    return `<div class="bpstrip"><span>Bonnes pratiques du GPREV</span>${ps.slice(0, 5).map((p) =>
+      `<button class="bpref" data-bp="${p.row}" title="${esc(p.nature + (p.ref ? ' · ' + p.ref : ''))}">${esc(p.titre)}${p.statut === 'À relire' ? '<em>à relire</em>' : ''}</button>`).join('')}${ps.length > 5 ? `<span class="hint">+${ps.length - 5}</span>` : ''}</div>`;
   }
 
   function itemHTML(it) {
@@ -2296,6 +2552,7 @@
         ${it.etat === 'A_VENIR' ? `<p class="pill warn">Entre en vigueur le ${fmtDate(it.futDate)}</p>` : `<div class="legal">${safeHTML(it.html, it.texte)}</div>`}
         ${it.nota ? `<div class="nota"><b>Nota :</b> ${esc(it.nota)}</div>` : ''}
         ${figHTML(it)}
+        ${bpHTML(it)}
         ${it.fut ? `<details class="future"${it.etat === 'A_VENIR' ? ' open' : ''}><summary><b>Nouvelle rédaction au ${fmtDate(it.futDate)}</b> — voir les changements</summary><div class="legal diff" data-diff="${it.id}"></div></details>` : ''}
         <div class="meta">
           ${it.depuis ? `<span class="pill${recent ? ' new' : ''}">En vigueur depuis le ${fmtDate(it.depuis)}</span>` : ''}
@@ -2604,6 +2861,25 @@
     }
     return h;
   }
+  /* Les fiches ne sont pas des articles : elles ont leur propre index, interrogé avec les mêmes
+     termes et les mêmes synonymes que la réglementation. */
+  function bpHitsHTML(q, qterms) {
+    if (!st.bpIndex || !st.bpRows.length || !qterms || !qterms.size) return '';
+    const sc = st.bpIndex.score(qterms, null);
+    let max = 0;
+    for (let i = 0; i < sc.length; i++) if (sc[i] > max) max = sc[i];
+    // un seul terme sur quinze suffit à faire un score : on écarte ce qui n'approche pas le meilleur
+    const seuil = max * 0.45;
+    const hits = [];
+    for (let i = 0; i < sc.length; i++) if (sc[i] >= seuil && sc[i] > 0) hits.push(i);
+    if (!hits.length) return '';
+    hits.sort((a, b) => sc[b] - sc[a]);
+    const top = hits.slice(0, 5).map((i) => st.bpRows[i]);
+    return `<section class="jhits"><h2>Bonnes pratiques du GPREV <span class="hint">${hits.length} fiche${hits.length > 1 ? 's' : ''}</span></h2>
+      <ul class="bplist">${top.map(bpChip).join('')}</ul>
+      ${hits.length > 5 ? '<p class="hint"><button class="linkbtn" data-bp-board="1">Voir toutes les fiches</button></p>' : ''}</section>`;
+  }
+
   function renderSearch(q) {
     setSide(false);
     $('#read').className = 'pane readpane';
@@ -2620,6 +2896,7 @@
       ${r.ids.length || !tx ? `<h1 id="resH1">${r.ids.length ? r.ids.length.toLocaleString('fr-FR') + ' résultat' + (r.ids.length > 1 ? 's' : '') : 'Aucun résultat'} pour « ${esc(q)} »</h1>` : ''}
       <p class="hint">${r.recognized.length ? 'Termes associés inclus : ' + r.recognized.map((x) => esc(x.group.key)).join(', ') + '. ' : ''}Passez en mode « Question » pour une réponse guidée.</p>
       ${shown.slice(0, 6).map((i) => hitHTML(st.idxRows[i], r.terms)).join('')}
+      ${bpHitsHTML(q, r.terms)}
       ${jurisHitsHTML(q, r.terms, 3)}
       <section class="jhits vighits" id="vigHits" hidden></section>
       ${shown.slice(6).map((i) => hitHTML(st.idxRows[i], r.terms)).join('')}
@@ -2890,6 +3167,13 @@
     if (d.appl) { go({ v: 'appl' }); return; }
     if (d.juris) { go({ v: 'juris' }); return; }
     if (d.vigie) { go({ v: 'vigie' }); return; }
+    if (d.bpBoard) { go({ v: 'bp' }); return; }
+    if (d.bp) { go({ v: 'bpf', row: +d.bp }); return; }
+    if (d.bpt != null) { go({ v: 'bp', theme: d.bpt || null, f: (st.view && st.view.f) || 'tout' }); return; }
+    if (d.bpf) { go({ v: 'bp', theme: (st.view && st.view.theme) || null, f: d.bpf }); return; }
+    if (d.bpnew) { bpEdit(null); return; }
+    if (d.bpedit) { bpEdit((st.bp || []).find((x) => x.row === +d.bpedit) || null); return; }
+    if (d.bpok) { bpValider(+d.bpok); return; }
     if (d.vgoid) { go({ v: 'vigie', jur: 'LOC', nv: 'T', focusId: d.vgoid }); return; }
     if (d.vgoQ != null) { go({ v: 'vigie', q: d.vgoQ, focus: +d.vgo }); return; }
     if (d.vq != null) { go({ v: 'vigie', q: d.vq }); return; }
@@ -3101,6 +3385,31 @@
     if (c) c.postMessage({ type: 'oublier' });
   };
 
+  /* Versement des fiches depuis un fichier choisi par l'agent : la doctrine du groupement ne transite
+     par aucun serveur, elle va du poste au document Grist. */
+  function majBPEtat() {
+    const e = $('#bpEtat'); if (!e) return;
+    if (st.hasBP === false) { e.textContent = 'La table n’existe pas encore : lancez « Installer / mettre à jour ».'; return; }
+    const n = (st.bp || []).length, rl = (st.bp || []).filter((p) => p.statut === 'À relire').length;
+    e.textContent = n ? `${n} fiche${n > 1 ? 's' : ''} dans le document${rl ? `, dont ${rl} à relire` : ', toutes relues'}.` : 'Aucune fiche pour l’instant.';
+  }
+  const bpf = $('#bpfile');
+  if (bpf) bpf.onchange = async () => {
+    const f = bpf.files && bpf.files[0]; if (!f) return;
+    const e = $('#bpEtat');
+    try {
+      const fiches = JSON.parse(await f.text());
+      if (!Array.isArray(fiches) || !fiches.length || !fiches[0].cle) throw new Error('ce fichier ne contient pas de fiches');
+      if (e) e.textContent = 'Versement…';
+      const r = await RegSync.semerPratiques(st.ad, fiches);
+      await reload();
+      toast(`${r.ajout} fiche${r.ajout > 1 ? 's' : ''} ajoutée${r.ajout > 1 ? 's' : ''}, ${r.maj} mise${r.maj > 1 ? 's' : ''} à jour, ${r.garde} relue${r.garde > 1 ? 's' : ''} conservée${r.garde > 1 ? 's' : ''}`);
+      majBPEtat();
+    } catch (err) {
+      if (e) e.textContent = 'Échec : ' + (err.message || err);
+    } finally { bpf.value = ''; }
+  };
+
   async function enableSemantic() {
     const nvec = st.idxDocs.filter((d) => d.vec).length;
     if (!nvec) { toast("Les vecteurs sémantiques ne sont pas encore calculés dans ce document."); return; }
@@ -3122,6 +3431,10 @@
     updateBadge(); renderChips();
     if (st.view && st.view.v === 'read' && st.active) { renderSide(); refreshArticle(st.active); } else if (st.view && st.view.v === 'veille') renderVeille();
     else if (st.view && st.view.v === 'planches') renderPlanches(st.view.q);
+    else if (st.view && st.view.v === 'bp') renderBP(st.view.theme, st.view.f);
+    else if (st.view && st.view.v === 'bpf') renderBPFiche(st.view.row);
+    else if (st.view && st.view.v === 'home') renderHome();
+    majBPEtat();
   }
 
   function showInstall(missing) {
