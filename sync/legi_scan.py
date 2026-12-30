@@ -14,8 +14,8 @@ from lxml import etree
 
 
 def rel(name):
-    """Chemin relatif à la racine « legi/ » de l'archive."""
-    return re.sub(r"^(?:.*?/)?legi/", "", name, count=1)
+    """Chemin relatif à la racine du fonds (« legi/ » ou « jorf/ ») dans l'archive."""
+    return re.sub(r"^(?:.*?/)?(legi|jorf)/", "", name, count=1)
 
 # Textes recherchés : (domaine, motif sur le titre complet, options)
 # options : « abroge » = texte abrogé gardé pour les bâtiments existants (version figée à la date donnée)
@@ -91,11 +91,17 @@ CODES = {
 
 def cible(titre, abroge=False):
     """(domaine, options) si le titre correspond à un texte recherché, sinon None."""
-    for dom, rx, opts in CIBLES_TITRE:
+    i = cible_index(titre, abroge)
+    return (CIBLES_TITRE[i][0], CIBLES_TITRE[i][2]) if i is not None else None
+
+
+def cible_index(titre, abroge=False):
+    """Rang du motif correspondant, pour pouvoir départager deux textes qui répondent au même."""
+    for i, (dom, rx, opts) in enumerate(CIBLES_TITRE):
         if rx.search(titre) and abroge == bool(opts.get("abroge")):
             if dom == "CDT" and not opts.get("satellite") and "incendie" not in titre.lower():
                 continue
-            return dom, opts
+            return i
     return None
 
 
@@ -179,9 +185,100 @@ def bootstrap(dest, cibles_path):
     open(os.path.join(dest, "..", "dernier_increment.txt"), "w").write(stamp)
 
 
+JORF = "https://echanges.dila.gouv.fr/OPENDATA/JORF/"
+
+
+def scan_jorf(path, deja):
+    """Repère dans l'archive JORF les textes ciblés que le fonds consolidé ne contient pas.
+
+    LEGI ne tient que les textes consolidés. Un arrêté qui n'a jamais été modifié n'y figure
+    pas du tout : il n'existe que dans le fonds JORF, celui des textes tels que publiés. Les
+    deux fonds ont la même structure (texte/version, texte/struct, article, section_ta), donc
+    la même construction s'applique ensuite.
+
+    Un texte publié n'emporte pas d'état : quand deux textes répondent au même motif — l'arrêté
+    résistance au feu de 2004 et celui de 2026 —, on garde le plus récent, qui est celui en
+    vigueur. Les motifs marqués « abroge » restent au fonds consolidé, qui seul sait l'état.
+    """
+    meilleur = {}
+    with tarfile.open(path, "r|gz") as tar:
+        for m in tar:
+            n = m.name
+            if "/texte/version/" not in n or not n.endswith(".xml"):
+                continue
+            leg = n.rsplit("/", 1)[1][:-4]
+            if leg in deja:
+                continue
+            data = tar.extractfile(m).read()
+            if not any(k in data for k in INDICES):
+                continue
+            try:
+                root = etree.fromstring(data)
+            except etree.XMLSyntaxError:
+                continue
+            titre = (root.findtext(".//TITREFULL") or "").strip()
+            i = cible_index(titre)
+            if i is None or CIBLES_TITRE[i][2].get("abroge"):
+                continue
+            date = (root.findtext(".//DATE_TEXTE") or "")
+            if i not in meilleur or date > meilleur[i][0]:
+                meilleur[i] = (date, leg, {"domaine": CIBLES_TITRE[i][0],
+                                           "dir": rel(n.split("/texte/version/")[0]),
+                                           "titre": titre, "fonds": "jorf", **CIBLES_TITRE[i][2]})
+    out = {}
+    for date, leg, info in meilleur.values():
+        out[leg] = info
+        print(f"trouvé (JORF) {info['domaine']}: {leg} {date} {info['titre'][:80]}", file=sys.stderr)
+    return out
+
+
+def bootstrap_jorf(dest, cibles_path):
+    """Complète les cibles avec les textes non consolidés, puis extrait leurs dossiers.
+
+    ATTENTION — pas encore branché dans la veille. Le repérage est éprouvé, l'extraction ne
+    l'est pas : dans le fonds JORF, les fichiers sont rangés à plat sous texte/version,
+    texte/struct et article, et non dans un dossier par texte comme dans LEGI. extract(),
+    qui travaille par préfixe de dossier, y ramasse donc l'archive entière. Il faut extraire
+    par identifiant : le fichier version, son struct, puis les articles que le struct désigne.
+    """
+    import os
+    import re as _re
+    import tempfile
+    import urllib.request
+    ua = {"User-Agent": "veille-reglementation-incendie (SDIS 33)"}
+    page = urllib.request.urlopen(urllib.request.Request(JORF, headers=ua), timeout=60).read().decode("utf-8", "replace")
+    noms = sorted(set(_re.findall(r'href="(Freemium_jorf_global_\d{8}-\d{6}\.tar\.gz)"', page)))
+    if not noms:
+        print("aucune archive globale JORF publiée", file=sys.stderr)
+        return
+    nom = noms[-1]
+    tmp = os.path.join(tempfile.gettempdir(), nom)
+    if not os.path.exists(tmp):
+        print(f"téléchargement de {nom}…", file=sys.stderr)
+        req = urllib.request.Request(JORF + nom, headers=ua)
+        with urllib.request.urlopen(req, timeout=1800) as r, open(tmp + ".part", "wb") as f:
+            while True:
+                bloc = r.read(1 << 20)
+                if not bloc:
+                    break
+                f.write(bloc)
+        os.replace(tmp + ".part", tmp)
+    cibles = json.load(open(cibles_path, encoding="utf-8"))
+    neuf = scan_jorf(tmp, set(cibles))
+    if not neuf:
+        print("rien à ajouter depuis le fonds JORF", file=sys.stderr)
+        return
+    cibles.update(neuf)
+    json.dump(cibles, open(cibles_path, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    extract(tmp, neuf, dest)
+    print(f"{len(neuf)} textes ajoutés depuis le fonds JORF", file=sys.stderr)
+
+
 if __name__ == "__main__":
     if sys.argv[1] == "bootstrap":
         bootstrap(sys.argv[2], sys.argv[3])
+    elif sys.argv[1] == "bootstrap-jorf":
+        bootstrap_jorf(sys.argv[2], sys.argv[3])
     elif sys.argv[1] == "extract":
         extract(sys.argv[2], json.load(open(sys.argv[3], encoding="utf-8")), sys.argv[4])
     else:

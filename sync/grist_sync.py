@@ -416,17 +416,20 @@ def cmd_jo_jour(args):
     for f, d in a_lire:
         with urllib.request.urlopen(urllib.request.Request(JORF + f, headers=UA), timeout=600) as r:
             buf = io.BytesIO(r.read())
-        signales += jo_textes_jorf(buf, dt.date(int(d[:4]), int(d[4:6]), int(d[6:8])))
+        signales += jo_textes_jorf(buf, dt.date(int(d[:4]), int(d[4:6]), int(d[6:8])), args.cibles)
         os.makedirs(os.path.dirname(JO_DERNIER), exist_ok=True)
         open(JO_DERNIER, "w", encoding="utf-8").write(d)
     jo_ajouter(signales)
     print(f"{len(signales)} texte(s) repéré(s), {len(jo_lire())} au registre")
 
 
-def jo_textes_jorf(buf, date_increment):
+def jo_textes_jorf(buf, date_increment, cibles_path=None):
+    """Lit un incrément du JO. Les textes suivis y sont recueillis au passage : LEGI ne tient que
+    les textes consolidés, et un arrêté qui ne le sera jamais n'arriverait sinon par aucune voie."""
     import legi_scan
     from lxml import etree
     out = []
+    cibles = json.load(open(cibles_path, encoding="utf-8")) if cibles_path and os.path.exists(cibles_path) else {}
     with tarfile.open(fileobj=buf, mode="r:gz") as tar:
         for m in tar:
             if "/texte/version/" not in m.name or not m.name.endswith(".xml"):
@@ -437,8 +440,19 @@ def jo_textes_jorf(buf, date_increment):
             try:
                 root = etree.fromstring(data)
                 titre = (root.findtext(".//TITREFULL") or "").strip()
-                if legi_scan.cible(titre, False):
-                    continue  # texte suivi : ses articles arrivent par la base LEGI
+                i = legi_scan.cible_index(titre)
+                if i is not None:
+                    leg = m.name.rsplit("/", 1)[1][:-4]
+                    if leg in cibles or legi_scan.CIBLES_TITRE[i][2].get("abroge"):
+                        continue  # texte suivi : ses articles arrivent par la base LEGI
+                    # texte recherché mais absent du fonds consolidé : il n'arriverait par aucune
+                    # voie, on le porte au moins à la veille pour qu'il ne passe pas inaperçu
+                    print(f"texte suivi publié au JO, absent du fonds consolidé : {titre[:110]}")
+                    f = jo_signaler(root, titre, data, date_increment)
+                    if f:
+                        f["Source"] = "Journal officiel — texte suivi, absent du fonds consolidé : à verser au fond à la main"
+                        out.append(f)
+                    continue
                 f = jo_signaler(root, titre, data, date_increment)
                 if f:
                     out.append(f)
@@ -689,6 +703,7 @@ def main():
     j.add_argument("--force", action="store_true")
     jj = sub.add_parser("jo-jour")
     jj.add_argument("--jours", type=int, default=45, help="première lecture : nombre de jours en arrière")
+    jj.add_argument("--cibles", default=os.path.join(HERE, "..", "data", "cibles.json"))
     pb = sub.add_parser("publier")
     pb.add_argument("fichier", nargs="?", default=os.path.join(HERE, "..", "data", "reglementation.json"))
     pb.add_argument("--dossier", default=os.path.join(HERE, "..", "widget", "data"))
