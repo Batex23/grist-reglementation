@@ -47,6 +47,13 @@ a{color:inherit}
 .brand svg{flex:none}
 .searchbox{flex:1 1 340px;display:flex;align-items:center;gap:6px;background:var(--sunk);border:1px solid transparent;border-radius:var(--r2);padding:0 6px 0 10px;min-width:220px}
 .searchbox:focus-within{border-color:var(--ink);background:var(--surface)}
+/* Sur l'accueil, la recherche passe sur sa propre ligne, en pleine largeur et en plus grand :
+   c'est le geste le plus fréquent, il ne doit pas être le plus petit élément de l'écran. */
+@media (min-width:760px){
+  body[data-vue="home"] .searchbox{flex:1 1 100%;order:9;padding:2px 8px 2px 14px;border:1px solid var(--line)}
+  body[data-vue="home"] .searchbox input{padding:13px 0;font-size:16px}
+  body[data-vue="home"] .searchbox svg{width:20px;height:20px}
+}
 .searchbox input{flex:1;border:0;background:none;padding:9px 0;outline:none;min-width:0}
 .mode{display:flex;background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:2px}
 .mode button{border:0;background:none;padding:4px 9px;border-radius:4px;font-size:13px;color:var(--muted);white-space:nowrap}
@@ -185,6 +192,34 @@ body.sansval .legal .val{font-weight:inherit}
 .sign b{font:700 44px/0.9 var(--plate);letter-spacing:.01em}
 .sign span{font-weight:600}
 .sign small{opacity:.9;font-size:12.5px}
+/* Accueil hiérarchisé : quatre portes principales, le reste replié mais présent.
+   L'ERP pèse le plus dans le travail quotidien, donc sa tuile tient la largeur à elle seule
+   sur grand écran ; les trois autres se partagent la ligne suivante. */
+.signs.prim{grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
+@media (min-width:900px){
+  .signs.prim{grid-template-columns:repeat(3,1fr)}
+  .signs.prim>.sign:first-child{grid-column:1/-1;min-height:132px}
+  .signs.prim>.sign:first-child b{font-size:54px}
+}
+/* « Vigie PREV », « Bonnes pratiques du GPREV » : un intitulé de mot plein ne tient pas dans
+   le corps de 44 px réservé aux sigles. */
+.sign.long b{font:700 23px/1.15 var(--font);letter-spacing:0}
+.sign.long span{font-weight:600;font-size:14px;opacity:.95}
+
+.acces2{display:grid;gap:10px;margin-top:12px}
+@media (min-width:760px){.acces2{grid-template-columns:1fr 1fr;align-items:start}}
+.plus>summary,.plusbtn{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;text-align:left;
+  border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:var(--r2);padding:11px 14px;cursor:pointer;list-style:none}
+.plus>summary::-webkit-details-marker{display:none}
+.plus>summary::after{content:"▸";position:absolute;right:14px;top:11px;color:var(--muted);transition:transform .15s}
+.plus[open]>summary::after{transform:rotate(90deg)}
+.plus{position:relative;margin:0}
+.plus>summary>span,.plusbtn>span{font-weight:600}
+.plus>summary>small,.plusbtn>small{color:var(--muted);font-size:12.5px}
+.plus>summary:hover,.plusbtn:hover{border-color:var(--ink)}
+.plus>.signs,.plus>.cols{margin-top:10px}
+.plus.wide{grid-column:1/-1;margin-top:26px}
+.plus.wide>.cols{margin-top:10px}
 .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:22px;margin-top:28px}
 .cols h2{font-size:16px;margin:0 0 8px}
 .list{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
@@ -750,6 +785,9 @@ table.dtab{min-width:860px}
 .dom-BP{--dom:#0E7C6B}
 :root[data-theme="dark"] .dom-BP{--dom:#2BA592}
 .sign.dom-BP{background:linear-gradient(135deg,#0E7C6B,#07574B)}
+.dom-APPL{--dom:#02216E}
+:root[data-theme="dark"] .dom-APPL{--dom:#5C7BD9}
+.sign.dom-APPL{background:linear-gradient(135deg,#02216E,#011542)}
 .dom-CCS{--dom:#16769F}
 :root[data-theme="dark"] .dom-CCS{--dom:#4FA6CE}
 .sign.dom-CCS{background:linear-gradient(135deg,#16769F,#0D4E6C)}

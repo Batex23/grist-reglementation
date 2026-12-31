@@ -629,6 +629,9 @@
     $('#tree').classList.remove('open');
     $('#btnVeille').setAttribute('aria-current', view.v === 'veille' ? 'page' : 'false');
     $('#btnAppl').setAttribute('aria-current', view.v === 'appl' ? 'page' : 'false');
+    // la recherche est la première chose qu'on fait en arrivant : sur l'accueil, elle prend
+    // toute la largeur sous le titre plutôt que de se tasser dans la barre
+    document.body.dataset.vue = view.v;
     if (view.v === 'home') renderHome();
     else if (view.v === 'board') renderBoard(view.dom);
     else if (view.v === 'read') renderRead(view.id, view.focus);
@@ -966,59 +969,114 @@
   }
 
   // ------------------------------------------------------------------ accueil
+  /* ---- Accueil -------------------------------------------------------------------------
+     L'accueil présentait dix tuiles de même poids, quatre colonnes de listes et trois outils :
+     tout y était, donc rien ne s'y voyait. Il est désormais hiérarchisé sur l'usage réel —
+     chercher un article, consulter Vigie PREV — et non sur l'inventaire de ce que contient
+     l'outil. Ce qui n'est pas au premier plan n'est pas supprimé : les autres domaines sont à
+     un clic, replié par défaut mais toujours là, parce qu'on en a besoin sans prévenir.
+  */
+  const TUILES_MAJ = ['ERP', 'VIGIE', 'bp', 'APPL'];
+
+  function signDom(d, arts) {
+    const a = arts.filter((n) => n.dom === d); if (!a.length) return '';
+    const auj = new Date().toISOString().slice(0, 10);
+    const last = a.reduce((m, n) => (n.depuis && n.depuis <= auj && n.depuis > m ? n.depuis : m), '');
+    const nf = a.filter((n) => n.futDate).length;
+    if (estDoc(d)) {
+      const nd = st.nodes.filter((n) => n.type === 'Texte' && n.dom === d).length;
+      const themes = new Set(st.nodes.filter((n) => n.type === 'Texte' && n.dom === d).map((n) => n.chemin));
+      return d === 'DOC'
+        ? `<button class="sign dom-DOC long" data-board="DOC"><b>Doctrine</b><span>Guides pratiques et doctrines</span>
+          <small>${nd} document${nd > 1 ? 's' : ''} · ${a.length} fiches · reliées aux articles cités</small></button>`
+        : `<button class="sign dom-CIRC long" data-board="CIRC"><b>Circulaires</b><span>Circulaires et instructions de l’État</span>
+          <small>${nd} circulaire${nd > 1 ? 's' : ''} · ${themes.size} thèmes · texte intégral cherchable</small></button>`;
+    }
+    const court = DOMAINES[d].court;
+    return `<button class="sign dom-${d}${court.length > 4 ? ' long' : ''}" data-board="${d}"><b>${esc(court)}</b>
+      <span>${esc(DOMAINES[d].label)}</span>
+      <small>${a.length.toLocaleString('fr-FR')} articles · dernière modification ${fmtDate(last)}${nf ? ` · ${nf} à venir` : ''}</small></button>`;
+  }
+
+  function signVigie() {
+    if (!st.vres) return '';
+    return `<button class="sign dom-VIGIE long" data-vigie="1"><b>Vigie PREV</b><span>Décisions de justice · France</span>
+      <small>${st.vres.total.toLocaleString('fr-FR')} décisions depuis ${new Date(st.vres.depuis).getFullYear()} · ★ ${st.vres.locaux} en Gironde${st.vres.mois ? ` · ${st.vres.mois} ce mois-ci` : ''}</small></button>`;
+  }
+
+  function signRub(r) {
+    const R = RUBS[r], L = rub(r);
+    if (!L.liste.length && !L.a) return '';
+    const n = L.rows.length, th = new Set(L.rows.map((p) => p.theme)).size;
+    const rl = L.liste.filter((p) => p.statut === 'À relire').length;
+    return `<button class="sign dom-${R.dom} long" data-bp-board="${r}"><b>${esc(R.tuile)}</b><span>${esc(R.sous)}</span>
+      <small>${n} ${n > 1 ? R.unites : R.unite} · ${th} thème${th > 1 ? 's' : ''}${rl ? ` · ${rl} à relire` : ''} · rattaché aux articles</small></button>`;
+  }
+
+  function signAppl() {
+    if (!st.appl) return '';
+    return `<button class="sign dom-APPL long" data-appl="1"><b>Applicable</b><span>Ce qui s’applique à un établissement</span>
+      <small>effectif, dégagements, extraction par type et catégorie</small></button>`;
+  }
+
   function renderHome() {
     setSide(false);
     const arts = st.nodes.filter((n) => n.type === 'Article' && st.domOn.has(n.dom));
     const fut = arts.filter((n) => n.futDate).sort((a, b) => a.futDate.localeCompare(b.futDate));
-    const rec = arts.filter((n) => n.depuis && !estDoc(n.dom)).sort((a, b) => b.depuis.localeCompare(a.depuis)).slice(0, 10);
+    // Les articles venus du Journal officiel portent la date de prise d'effet 2999-01-01 quand
+    // ils modifient un autre texte : ils trustaient « modifiés récemment » en se présentant
+    // comme les plus récents de tout le fond. Une date postérieure à aujourd'hui n'est pas une
+    // entrée en vigueur passée.
+    const auj = new Date().toISOString().slice(0, 10);
+    const rec = arts.filter((n) => n.depuis && n.depuis <= auj && !estDoc(n.dom))
+      .sort((a, b) => b.depuis.localeCompare(a.depuis)).slice(0, 10);
     const lastCm = st.comments.slice(0, 8);
-    const signs = ORDRE_DOM.filter((d) => st.domOn.has(d)).map((d) => {
-      const a = arts.filter((n) => n.dom === d); if (!a.length) return '';
-      const last = a.reduce((m, n) => (n.depuis > m ? n.depuis : m), '');
-      const nf = a.filter((n) => n.futDate).length;
-      const txt = st.nodes.find((n) => n.type === 'Texte' && n.dom === d);
-      if (estDoc(d)) {
-        const nd = st.nodes.filter((n) => n.type === 'Texte' && n.dom === d).length;
-        const themes = new Set(st.nodes.filter((n) => n.type === 'Texte' && n.dom === d).map((n) => n.chemin));
-        return d === 'DOC'
-          ? `<button class="sign dom-DOC" data-board="DOC"><b>Doctrine</b><span>Guides pratiques et doctrines</span>
-            <small>${nd} document${nd > 1 ? 's' : ''} · ${a.length} fiches · reliées aux articles cités</small></button>`
-          : `<button class="sign dom-CIRC" data-board="CIRC"><b>Circulaires</b><span>Circulaires et instructions de l’État</span>
-            <small>${nd} circulaire${nd > 1 ? 's' : ''} · ${themes.size} thèmes · texte intégral cherchable</small></button>`;
-      }
-      return `<button class="sign dom-${d}" data-board="${d}"><b>${esc(DOMAINES[d].court)}</b>
-        <span>${esc(DOMAINES[d].label)}</span>
-        <small>${a.length.toLocaleString('fr-FR')} articles · dernière modification ${fmtDate(last)}${nf ? ` · ${nf} à venir` : ''}</small></button>`;
-    }).join('') + (st.vres ? `<button class="sign dom-VIGIE" data-vigie="1"><b>Vigie PREV</b><span>Décisions de justice · France</span>
-        <small>${st.vres.total.toLocaleString('fr-FR')} décisions depuis ${new Date(st.vres.depuis).getFullYear()} · ★ ${st.vres.locaux} en Gironde${st.vres.mois ? ` · ${st.vres.mois} ce mois-ci` : ''}</small></button>` : '')
-      + RK.map((r) => {
-        const R = RUBS[r], L = rub(r);
-        if (!L.liste.length && !L.a) return '';
-        const n = L.rows.length, th = new Set(L.rows.map((p) => p.theme)).size;
-        const rl = L.liste.filter((p) => p.statut === 'À relire').length;
-        return `<button class="sign dom-${R.dom}" data-bp-board="${r}"><b>${esc(R.tuile)}</b><span>${esc(R.sous)}</span>
-          <small>${n} ${n > 1 ? R.unites : R.unite} · ${th} thème${th > 1 ? 's' : ''}${rl ? ` · ${rl} à relire` : ''} · rattaché aux articles</small></button>`;
-      }).join('');
+    const domsOn = ORDRE_DOM.filter((d) => st.domOn.has(d));
+
+    const maj = [
+      domsOn.includes('ERP') ? signDom('ERP', arts) : '',
+      signVigie(),
+      signRub('bp'),
+      signAppl(),
+    ].filter(Boolean).join('');
+    // tout ce qui n'est pas au premier plan reste atteignable, pas supprimé
+    const autres = domsOn.filter((d) => d !== 'ERP').map((d) => signDom(d, arts)).filter(Boolean).join('');
+    const nAutres = domsOn.filter((d) => d !== 'ERP').reduce((t, d) => t + arts.filter((n) => n.dom === d).length, 0);
+    const ccs = rub('ccs');
+
+    // « Chapitre 1er : Le service de sécurité incendie » trois fois de suite ne dit rien : la
+    // dernière branche du chemin est la section, pas le texte. On nomme le texte.
+    const li = (n, sub) => `<li class="dom-${n.dom}"><button data-open="${n.id}"><span class="mini">${esc(dispNum(n).replace('Art. ', ''))}</span><span>${esc(titreCourt(n.chemin.split(' › ')[0]))}<span class="sub">${sub}</span></span></button></li>`;
     const vloc = st.vres && st.vres.derniers_locaux.length
-      ? `<section class="vhome"><h2>★ Vigie PREV — en Gironde</h2><ul class="list">${st.vres.derniers_locaux.map((d) => `<li class="dom-VIGIE"><button data-vgoid="${esc(d.id)}"><span class="mini">${esc(d.id.split('-')[0].replace(/\d+$/, ''))}</span><span>${esc(d.com || 'Gironde')} · ${esc(d.jn)} · ${esc(fmtDate(d.d))}<span class="sub">${esc(d.a ? (d.a.length > 140 ? d.a.slice(0, 140).replace(/\s\S*$/, '') + '…' : d.a) : (d.th.filter((x) => x !== 'Autre').join(' · ') || 'Prévention ERP'))}</span></span></button></li>`).join('')}</ul></section>`
+      ? `<section><h2>★ Vigie PREV — en Gironde</h2><ul class="list">${st.vres.derniers_locaux.map((d) => `<li class="dom-VIGIE"><button data-vgoid="${esc(d.id)}"><span class="mini">${esc(d.id.split('-')[0].replace(/\d+$/, ''))}</span><span>${esc(d.com || 'Gironde')} · ${esc(d.jn)} · ${esc(fmtDate(d.d))}<span class="sub">${esc(d.a ? (d.a.length > 140 ? d.a.slice(0, 140).replace(/\s\S*$/, '') + '…' : d.a) : (d.th.filter((x) => x !== 'Autre').join(' · ') || 'Prévention ERP'))}</span></span></button></li>`).join('')}</ul></section>`
       : '';
-    const tools = [
-      st.appl ? `<button class="tool" data-appl="1"><b>Réglementation applicable</b><span>effectif, dégagements, extraction par type et catégorie</span></button>` : '',
-      st.illus && st.illus.length ? `<button class="tool" data-planches="1"><b>Schémas</b><span>${st.illus.length} planches illustrées</span></button>` : '',
-      `<button class="tool" data-juris="1"><b>Jurisprudence ERP</b><span>décisions par thème</span></button>`,
-    ].join('');
-    const li = (n, sub) => `<li class="dom-${n.dom}"><button data-open="${n.id}"><span class="mini">${esc(dispNum(n).replace('Art. ', ''))}</span><span>${esc(n.chemin.split(' › ').slice(-1)[0] || '')}<span class="sub">${sub}</span></span></button></li>`;
+
     $('#read').innerHTML = `<div class="home">
       <h1>Réglementation sécurité incendie</h1>
-      <p class="lead">Textes officiels consolidés (Légifrance)${st.params && st.params.base_legifrance ? `, à jour au ${fmtDate(st.params.base_legifrance)}` : ''}. Survolez une référence citée pour lire l'article sans quitter la page ; commentez et illustrez chaque article.</p>
-      <div class="signs">${signs}</div>
+      <p class="lead">Le texte officiel, et sous chaque article ce que le groupement en sait : la doctrine, les avis de la CCS, la jurisprudence, les schémas, les commentaires des collègues${st.params && st.params.base_legifrance ? `. À jour au ${fmtDate(st.params.base_legifrance)}` : ''}.</p>
+      <div class="signs prim">${maj}</div>
+
+      <nav class="acces2" aria-label="Autres accès">
+        ${autres ? `<details class="plus"><summary><span>Autres domaines</span><small>${nAutres.toLocaleString('fr-FR')} articles · IGH, habitation, travail, CCH, doctrine, circulaires</small></summary>
+          <div class="signs">${autres}</div></details>` : ''}
+        ${ccs.liste.length || ccs.a ? `<button class="plusbtn" data-bp-board="ccs"><span>${esc(RUBS.ccs.tuile)}</span><small>${ccs.rows.length} ${ccs.rows.length > 1 ? RUBS.ccs.unites : RUBS.ccs.unite} · doctrine nationale</small></button>` : ''}
+      </nav>
+
       <div class="cols">
-        <section><h2>Changements à venir</h2>${fut.length ? `<ul class="list">${fut.slice(0, 12).map((n) => li(n, 'Nouvelle rédaction au ' + fmtDate(n.futDate))).join('')}</ul>` : '<p class="hint">Aucune modification programmée.</p>'}</section>
         <section><h2>Modifiés récemment</h2><ul class="list">${rec.map((n) => li(n, 'En vigueur depuis le ' + fmtDate(n.depuis))).join('')}</ul></section>
-        ${vloc}
         <section><h2>Derniers commentaires</h2>${lastCm.length ? `<ul class="list">${lastCm.map((c) => { const n = st.byRow.get(c.art); return n ? li(n, `<span class="hwho">${avatar(agentOf(c), c.auteur, 20)}<b>${esc(authorName(c))}</b></span> ${esc(cmtPlain(c.texte).slice(0, 90))}`) : ''; }).join('')}</ul>` : '<p class="hint">Aucun commentaire pour l’instant. Ouvrez un article et ajoutez le premier.</p>'}</section>
       </div>
-      <nav class="tools" aria-label="Outils">${tools}</nav></div>`;
+
+      ${fut.length || vloc ? `<details class="plus wide"><summary><span>À surveiller</span><small>${fut.length ? `${fut.length} article${fut.length > 1 ? 's' : ''} dont la rédaction change` : ''}${fut.length && vloc ? ' · ' : ''}${vloc ? 'décisions en Gironde' : ''}</small></summary>
+        <div class="cols">
+          ${fut.length ? `<section><h2>Changements à venir</h2><ul class="list">${fut.slice(0, 12).map((n) => li(n, 'Nouvelle rédaction au ' + fmtDate(n.futDate))).join('')}</ul></section>` : ''}
+          ${vloc}
+        </div></details>` : ''}
+
+      <nav class="tools" aria-label="Outils">
+        ${st.illus && st.illus.length ? `<button class="tool" data-planches="1"><b>Schémas</b><span>${st.illus.length} planches illustrées</span></button>` : ''}
+        <button class="tool" data-juris="1"><b>Jurisprudence ERP</b><span>décisions par thème</span></button>
+      </nav></div>`;
     $('#read').scrollTop = 0;
   }
 
