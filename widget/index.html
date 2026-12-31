@@ -321,6 +321,8 @@ dialog input{border:1px solid var(--line);border-radius:6px;padding:7px;backgrou
 .docref em{font-style:normal;font-weight:400;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:240px}
 .docref:hover{border-color:var(--doc)}
 .cited>span:first-child::before{content:"📘 "}
+.sous{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin:2px 0 0;font-size:12.5px;color:var(--muted)}
+.sous>span:first-child::before{content:"↳ "}
 .tiles.docs{grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}
 .tiles.docs .tlabel{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .addoc{margin-top:22px;max-width:80ch}

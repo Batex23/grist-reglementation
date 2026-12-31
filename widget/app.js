@@ -2571,6 +2571,18 @@
   }
 
   /* Bandeau discret sous l'article : les fiches du groupement qui l'éclairent. */
+  // Un article sans texte propre n'est qu'un intitulé : son contenu est dans ses
+  // sous-articles (l'IT 246 numérote ainsi sur trois niveaux). Afficher un bloc vide
+  // donne l'impression d'une donnée manquante ; on donne la main vers les sous-articles.
+  function sousHTML(it) {
+    const k = (st.kids.get(it.id) || []).filter((n) => n.type === 'Article');
+    if (!k.length) return '';
+    return `<div class="sous"><span>Détaillé en</span>${k
+      .slice(0, 24)
+      .map((n) => `<button class="docref" data-open="${n.id}" title="${esc(n.titre || n.texte.slice(0, 90))}">${esc(dispNum(n))}</button>`)
+      .join('')}${k.length > 24 ? `<span class="hint">+${k.length - 24}</span>` : ''}</div>`;
+  }
+
   function bpHTML(it) {
     const tous = pratiquesOf(it).filter((p) => p.statut !== 'Archivé');
     if (!tous.length) return '';
@@ -2597,7 +2609,7 @@
       <button class="plate" data-focus="${it.id}" aria-label="Commentaires et historique de ${esc(dispNum(it))}">${esc(dispNum(it))}${it.etat === 'A_VENIR' ? '<small>à venir</small>' : ''}</button>
       <div class="artbody">
         ${it.perime ? `<p class="pill warn">Abrogé depuis le ${fmtDate(it.fin)} — conservé pour les dossiers déposés avant cette date</p>` : ''}
-        ${it.etat === 'A_VENIR' ? `<p class="pill warn">Entre en vigueur le ${fmtDate(it.futDate)}</p>` : `<div class="legal">${safeHTML(it.html, it.texte)}</div>`}
+        ${it.etat === 'A_VENIR' ? `<p class="pill warn">Entre en vigueur le ${fmtDate(it.futDate)}</p>` : (it.texte || '').trim() || !(st.kids.get(it.id) || []).length ? `<div class="legal">${safeHTML(it.html, it.texte)}</div>` : sousHTML(it)}
         ${it.nota ? `<div class="nota"><b>Nota :</b> ${esc(it.nota)}</div>` : ''}
         ${figHTML(it)}
         ${cites.length ? `<div class="cited"><span>Commenté dans</span>${cites.slice(0, 6).map((c) => `<button class="docref dom-DOC" data-open="${c.id}" title="${esc(c.titre)}">${esc(dispNum(c))}<em>${esc(c.titre)}</em></button>`).join('')}${cites.length > 6 ? `<span class="hint">+${cites.length - 6}</span>` : ''}</div>` : ''}
