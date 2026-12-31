@@ -112,6 +112,8 @@
           else if (op === 'BulkAddRecord') { const ids = []; const cols = a[3]; a[2].forEach((_, i) => { const id = next++; const r = { id }; for (const k in cols) r[k] = cols[k][i]; T[tb].push(r); ids.push(id); }); ret.push(ids); }
           else if (op === 'UpdateRecord') { Object.assign(T[tb].find((r) => r.id === a[2]), a[3]); ret.push(null); }
           else if (op === 'BulkUpdateRecord') { const cols = a[3]; a[2].forEach((id, i) => { const r = T[tb].find((x) => x.id === id); for (const k in cols) r[k] = cols[k][i]; }); ret.push(null); }
+          else if (op === 'RemoveRecord') { const i = T[tb].findIndex((r) => r.id === a[2]); if (i >= 0) T[tb].splice(i, 1); ret.push(null); }
+          else if (op === 'BulkRemoveRecord') { const ids = new Set(a[2]); T[tb] = T[tb].filter((r) => !ids.has(r.id)); ret.push(null); }
           else throw new Error('action non gérée ' + op);
         }
         return { retValues: ret };
@@ -364,13 +366,21 @@
      publiée avec le widget. Elle est versée dans REG_Pratiques depuis un fichier que l'agent choisit
      lui-même, et ne quitte jamais son document Grist. La clé « Cle » fait le lien. Une fiche déjà relue par un agent
      (statut autre que « À relire ») n'est jamais réécrite : le travail de relecture prime sur le mien. */
-  async function semerPratiques(ad, fiches, table) {
+  async function semerPratiques(ad, fiches, table, clesAilleurs) {
     table = table || 'REG_Pratiques';
-    if (!fiches || !fiches.length) return { ajout: 0, maj: 0, garde: 0 };
+    if (!fiches || !fiches.length) return { ajout: 0, maj: 0, garde: 0, deplace: 0 };
     const tb = await ad.tables();
-    if (!tb.has(table)) return { ajout: 0, maj: 0, garde: 0 };
+    if (!tb.has(table)) return { ajout: 0, maj: 0, garde: 0, deplace: 0 };
     const vues = await ad.fetch(table);
-    const parCle = new Map(vues.filter((r) => r.Cle).map((r) => [r.Cle, r]));
+    // Une fiche versée dans une rubrique puis déplacée dans une autre laisserait son double ici.
+    // On retire celles qui portent une clé appartenant désormais à une autre table — jamais une
+    // fiche écrite à la main, qui n'a pas de clé.
+    const partis = vues.filter((r) => r.Cle && clesAilleurs && clesAilleurs.has(r.Cle)).map((r) => r.id);
+    for (const paquet of parPoids(partis, 400000)) {
+      await ad.apply([['BulkRemoveRecord', table, paquet]]);
+    }
+    const restants = vues.filter((r) => !partis.includes(r.id));
+    const parCle = new Map(restants.filter((r) => r.Cle).map((r) => [r.Cle, r]));
     const neuf = [], chg = [];
     for (const f of fiches) {
       const champs = {
@@ -392,7 +402,7 @@
     for (const paquet of parPoids(chg, 700000)) {
       await ad.apply(paquet.map(([id, ch]) => ['UpdateRecord', table, id, ch]));
     }
-    return { ajout: neuf.length, maj: chg.length, garde: parCle.size - chg.length };
+    return { ajout: neuf.length, maj: chg.length, garde: parCle.size - chg.length, deplace: partis.length };
   }
   /* Découpe une liste en paquets dont le poids reste sous la limite, jamais vides. */
   function parPoids(liste, max) {

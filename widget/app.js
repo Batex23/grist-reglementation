@@ -2572,10 +2572,15 @@
 
   /* Bandeau discret sous l'article : les fiches du groupement qui l'éclairent. */
   function bpHTML(it) {
-    const ps = pratiquesOf(it).filter((p) => p.statut !== 'Archivé');
-    if (!ps.length) return '';
-    return `<div class="bpstrip"><span>Bonnes pratiques du GPREV</span>${ps.slice(0, 5).map((p) =>
-      `<button class="bpref" data-bp="${p.row}" title="${esc(p.nature + (p.ref ? ' · ' + p.ref : ''))}">${esc(p.titre)}${p.statut === 'À relire' ? '<em>à relire</em>' : ''}</button>`).join('')}${ps.length > 5 ? `<span class="hint">+${ps.length - 5}</span>` : ''}</div>`;
+    const tous = pratiquesOf(it).filter((p) => p.statut !== 'Archivé');
+    if (!tous.length) return '';
+    // un bandeau par rubrique : l'article rassemble, mais la provenance doit se lire
+    return RK.map((r) => {
+      const ps = tous.filter((p) => p.r === r);
+      if (!ps.length) return '';
+      return `<div class="bpstrip dom-${RUBS[r].dom}"><span>${esc(RUBS[r].tuile)}</span>${ps.slice(0, 5).map((p) =>
+        `<button class="bpref" data-bp="${p.r}:${p.row}" title="${esc(p.nature + (p.ref ? ' · ' + p.ref : ''))}">${esc(p.titre)}${p.statut === 'À relire' ? '<em>à relire</em>' : ''}</button>`).join('')}${ps.length > 5 ? `<span class="hint">+${ps.length - 5}</span>` : ''}</div>`;
+    }).join('');
   }
 
   function itemHTML(it) {
@@ -3453,15 +3458,19 @@
       if (!Array.isArray(fiches) || !fiches.length || !fiches[0].cle) throw new Error('ce fichier ne contient pas de fiches');
       if (e) e.textContent = 'Versement…';
       // chaque fiche dit sa rubrique ; sans mention, c'est de la doctrine du groupement
-      const bilan = { ajout: 0, maj: 0, garde: 0 };
+      const bilan = { ajout: 0, maj: 0, garde: 0, deplace: 0 };
+      const lots = {};
+      for (const k of RK) lots[k] = fiches.filter((x) => (x.rubrique || 'bp') === k);
       for (const k of RK) {
-        const lot = fiches.filter((x) => (x.rubrique || 'bp') === k);
-        if (!lot.length) continue;
-        const b = await RegSync.semerPratiques(st.ad, lot, RUBS[k].table);
-        bilan.ajout += b.ajout; bilan.maj += b.maj; bilan.garde += b.garde;
+        if (!lots[k].length) continue;
+        // les clés des autres rubriques : si l'une d'elles traîne dans cette table, elle en sort
+        const ailleurs = new Set();
+        for (const k2 of RK) if (k2 !== k) for (const x of lots[k2]) ailleurs.add(x.cle);
+        const b = await RegSync.semerPratiques(st.ad, lots[k], RUBS[k].table, ailleurs);
+        bilan.ajout += b.ajout; bilan.maj += b.maj; bilan.garde += b.garde; bilan.deplace += b.deplace || 0;
       }
       await reload();
-      toast(`${bilan.ajout} ajouté${bilan.ajout > 1 ? 's' : ''}, ${bilan.maj} mis à jour, ${bilan.garde} déjà relu${bilan.garde > 1 ? 's' : ''} et conservé${bilan.garde > 1 ? 's' : ''}`);
+      toast(`${bilan.ajout} ajouté${bilan.ajout > 1 ? 's' : ''}, ${bilan.maj} mis à jour, ${bilan.garde} déjà relu${bilan.garde > 1 ? 's' : ''} et conservé${bilan.garde > 1 ? 's' : ''}${bilan.deplace ? `, ${bilan.deplace} déplacé${bilan.deplace > 1 ? 's' : ''} de rubrique` : ''}`);
       majBPEtat();
     } catch (err) {
       if (e) e.textContent = 'Échec : ' + (err.message || err);
