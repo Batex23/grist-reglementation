@@ -41,6 +41,14 @@
       ['Auteur', 'Text', null, 'user.Name'], ['Auteur_email', 'Text', null, 'user.Email'],
       ['Cree_le', 'DateTime:Europe/Paris', null, 'NOW()'], ['Maj_le', 'Date'],
     ],
+    REG_Avis: [
+      ['Titre', 'Text'], ['Theme', 'Choice', ch(...THEMES_BP)],
+      ['Nature', 'Choice', ch('Avis CCS')],
+      ['Texte', 'Text'], ['Articles', 'Text'], ['Reference', 'Text'], ['Source', 'Text'],
+      ['Statut', 'Choice', ch('À relire', 'Validé', 'Archivé')],
+      ['Alertes', 'Text'], ['Cle', 'Text'],
+      ['Auteur', 'Text'], ['Cree_le', 'DateTime:Europe/Paris', null, 'NOW()'], ['Maj_le', 'Date'],
+    ],
     REG_Veille: [
       ['Date', 'Date'], ['Domaine', 'Choice', ch(...DOMS, 'Divers')],
       ['Nature', 'Choice', ch(...NATURES)],
@@ -56,7 +64,7 @@
     'Nota', 'Etat', 'En_vigueur_depuis', 'Fin_de_vigueur', 'Historique', 'Version_a_venir', 'Version_a_venir_HTML', 'Date_a_venir',
     'A_venir_par', 'Texte_officiel', 'Derniere_modif_texte', 'Lien_Legifrance', 'Vecteur', 'Pages', 'Questions'];
   const COMPARE = ['Texte', 'Etat', 'Version_a_venir', 'Titre', 'Chemin', 'Domaine', 'Numero', 'Ordre', 'Parent', 'Vecteur', 'Texte_HTML', 'Historique', 'Pages', 'Lien_Legifrance', 'Nota', 'Questions'];
-  const SCHEMA_VERSION = '5';
+  const SCHEMA_VERSION = '6';
 
   const ts = (iso) => { if (!iso) return null; const [y, m, d] = iso.slice(0, 10).split('-').map(Number); return Date.UTC(y, m - 1, d) / 1000; };
   const iso = (v) => (v == null || v === '' ? '' : typeof v === 'number' ? new Date(v * 1000).toISOString().slice(0, 10) : String(v).slice(0, 10));
@@ -356,11 +364,12 @@
      publiée avec le widget. Elle est versée dans REG_Pratiques depuis un fichier que l'agent choisit
      lui-même, et ne quitte jamais son document Grist. La clé « Cle » fait le lien. Une fiche déjà relue par un agent
      (statut autre que « À relire ») n'est jamais réécrite : le travail de relecture prime sur le mien. */
-  async function semerPratiques(ad, fiches) {
+  async function semerPratiques(ad, fiches, table) {
+    table = table || 'REG_Pratiques';
     if (!fiches || !fiches.length) return { ajout: 0, maj: 0, garde: 0 };
     const tb = await ad.tables();
-    if (!tb.has('REG_Pratiques')) return { ajout: 0, maj: 0, garde: 0 };
-    const vues = await ad.fetch('REG_Pratiques');
+    if (!tb.has(table)) return { ajout: 0, maj: 0, garde: 0 };
+    const vues = await ad.fetch(table);
     const parCle = new Map(vues.filter((r) => r.Cle).map((r) => [r.Cle, r]));
     const neuf = [], chg = [];
     for (const f of fiches) {
@@ -378,10 +387,10 @@
     for (const paquet of parPoids(neuf, 700000)) {
       const cols = {};
       for (const k of Object.keys(paquet[0])) cols[k] = paquet.map((r) => r[k]);
-      await ad.apply([['BulkAddRecord', 'REG_Pratiques', paquet.map(() => null), cols]]);
+      await ad.apply([['BulkAddRecord', table, paquet.map(() => null), cols]]);
     }
     for (const paquet of parPoids(chg, 700000)) {
-      await ad.apply(paquet.map(([id, ch]) => ['UpdateRecord', 'REG_Pratiques', id, ch]));
+      await ad.apply(paquet.map(([id, ch]) => ['UpdateRecord', table, id, ch]));
     }
     return { ajout: neuf.length, maj: chg.length, garde: parCle.size - chg.length };
   }

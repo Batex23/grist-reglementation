@@ -22,7 +22,7 @@
   // ------------------------------------------------------------------ état
   const st = {
     inGrist: false, nodes: [], byId: new Map(), byRow: new Map(), pos: new Map(), kids: new Map(),
-    refLocal: new Map(), refGlobal: new Map(), refDoc: new Map(), recod: new Map(), comments: [], veille: [], bp: [], bpRows: [], bpBy: new Map(), bpIndex: null, syn: null, index: null, idxRows: [],
+    refLocal: new Map(), refGlobal: new Map(), refDoc: new Map(), recod: new Map(), comments: [], veille: [], rub: {}, bpBy: new Map(), syn: null, index: null, idxRows: [],
     domOn: new Set(ORDRE_DOM), mode: 'search', view: null, active: null, pins: [], expanded: new Set(),
     token: null, sideTab: 'cmt', semOn: false,
   };
@@ -309,9 +309,9 @@
     await loadAgents();
     const get = async (name) => { try { return await st.ad.fetch(name); } catch (e) { console.warn(name, e); return []; } };
     const opt = async (name) => { try { return await st.ad.fetch(name); } catch (e) { return null; } };
-    const [reg, com, vei, syn, par, sch, pra] = await Promise.all([get('REG_Articles'), get('REG_Commentaires'), get('REG_Veille'), get('REG_Synonymes'), get('REG_Parametres'), opt('REG_Schemas'), opt('REG_Pratiques')]);
+    const [reg, com, vei, syn, par, sch, pra, avi] = await Promise.all([get('REG_Articles'), get('REG_Commentaires'), get('REG_Veille'), get('REG_Synonymes'), get('REG_Parametres'), opt('REG_Schemas'), opt('REG_Pratiques'), opt('REG_Avis')]);
     st.params = Object.fromEntries(par.map((p) => [p.Cle, p.Valeur]));
-    return { reg, com, vei, syn, sch, pra };
+    return { reg, com, vei, syn, sch, pra, avi };
   }
 
   function ingest(data) {
@@ -371,7 +371,8 @@
       const p = st.byId.get(n.parent); if (p) p.count = (p.count || 0) + n.count;
     }
     ingestComments(data.com);
-    ingestPratiques(data.pra);
+    ingestPratiques(data.pra, 'bp');
+    ingestPratiques(data.avi, 'ccs');
     buildCitations();
     st.veille = data.vei.map((v) => ({
       row: v.id, date: gDate(v.Date), dom: v.Domaine || 'Divers', nature: v.Nature || '', titre: v.Titre || '', art: v.Article || 0,
@@ -638,8 +639,8 @@
     else if (view.v === 'appl') renderAppl();
     else if (view.v === 'juris') renderJuris(view.q, view.sec, view.focus);
     else if (view.v === 'vigie') renderVigie();
-    else if (view.v === 'bp') renderBP(view.theme, view.f);
-    else if (view.v === 'bpf') renderBPFiche(view.row);
+    else if (view.v === 'bp') renderBP(view.r || 'bp', view.theme, view.f);
+    else if (view.v === 'bpf') renderBPFiche(view.r || 'bp', view.row);
     renderTree();
   }
   window.addEventListener('popstate', (e) => { if (e.state) go(e.state, false); });
@@ -990,13 +991,14 @@
         <small>${a.length.toLocaleString('fr-FR')} articles · dernière modification ${fmtDate(last)}${nf ? ` · ${nf} à venir` : ''}</small></button>`;
     }).join('') + (st.vres ? `<button class="sign dom-VIGIE" data-vigie="1"><b>Vigie PREV</b><span>Décisions de justice · France</span>
         <small>${st.vres.total.toLocaleString('fr-FR')} décisions depuis ${new Date(st.vres.depuis).getFullYear()} · ★ ${st.vres.locaux} en Gironde${st.vres.mois ? ` · ${st.vres.mois} ce mois-ci` : ''}</small></button>` : '')
-      + ((st.bp && st.bp.length) || st.hasBP ? (() => {
-        const n = (st.bp || []).filter((p) => p.statut !== 'Archivé').length;
-        const th = new Set((st.bp || []).map((p) => p.theme)).size;
-        const rl = (st.bp || []).filter((p) => p.statut === 'À relire').length;
-        return `<button class="sign dom-BP" data-bp-board="1"><b>Bonnes pratiques</b><span>La doctrine du groupement prévention</span>
-          <small>${n} fiche${n > 1 ? 's' : ''} · ${th} thème${th > 1 ? 's' : ''}${rl ? ` · ${rl} à relire` : ''} · accrochées aux articles</small></button>`;
-      })() : '');
+      + RK.map((r) => {
+        const R = RUBS[r], L = rub(r);
+        if (!L.liste.length && !L.a) return '';
+        const n = L.rows.length, th = new Set(L.rows.map((p) => p.theme)).size;
+        const rl = L.liste.filter((p) => p.statut === 'À relire').length;
+        return `<button class="sign dom-${R.dom}" data-bp-board="${r}"><b>${esc(R.tuile)}</b><span>${esc(R.sous)}</span>
+          <small>${n} ${n > 1 ? R.unites : R.unite} · ${th} thème${th > 1 ? 's' : ''}${rl ? ` · ${rl} à relire` : ''} · rattaché aux articles</small></button>`;
+      }).join('');
     const vloc = st.vres && st.vres.derniers_locaux.length
       ? `<section class="vhome"><h2>★ Vigie PREV — en Gironde</h2><ul class="list">${st.vres.derniers_locaux.map((d) => `<li class="dom-VIGIE"><button data-vgoid="${esc(d.id)}"><span class="mini">${esc(d.id.split('-')[0].replace(/\d+$/, ''))}</span><span>${esc(d.com || 'Gironde')} · ${esc(d.jn)} · ${esc(fmtDate(d.d))}<span class="sub">${esc(d.a ? (d.a.length > 140 ? d.a.slice(0, 140).replace(/\s\S*$/, '') + '…' : d.a) : (d.th.filter((x) => x !== 'Autre').join(' · ') || 'Prévention ERP'))}</span></span></button></li>`).join('')}</ul></section>`
       : '';
@@ -1103,9 +1105,23 @@
     return h;
   }
   const BP_STATUTS = new Set(['À relire', 'Validé', 'Archivé']);
-  function ingestPratiques(rows) {
-    st.hasBP = rows !== null;
-    st.bp = (rows || []).map((r) => ({
+  /* Deux rubriques distinctes : la doctrine que le groupement écrit, et les avis de la
+     commission centrale qu'il consulte. Même rendu, deux tables et deux tuiles — on ne mélange
+     pas ce qu'on produit et ce qu'on reçoit. */
+  const RUBS = {
+    bp: { table: 'REG_Pratiques', dom: 'BP', tuile: 'Bonnes pratiques',
+          sous: 'La doctrine du groupement prévention', titre: 'Les bonnes pratiques du GPREV',
+          lead: 'La doctrine du groupement : positions de la CCDSA, notes de service, retours de terrain. Chaque fiche est accrochée aux articles qu’elle éclaire — elle réapparaît quand vous lisez l’article.',
+          unite: 'fiche', unites: 'fiches', saisie: true },
+    ccs: { table: 'REG_Avis', dom: 'CCS', tuile: 'Avis de la CCS',
+           sous: 'Commission centrale de sécurité', titre: 'Les avis de la commission centrale de sécurité',
+           lead: 'Doctrine nationale, consultative. Chaque avis est accroché aux articles qu’il commente. Une partie des relevés est scannée : vérifiez toute citation sur le relevé d’origine avant de l’opposer.',
+           unite: 'avis', unites: 'avis', saisie: false },
+  };
+  const RK = Object.keys(RUBS);
+  const rub = (r) => st.rub[r] || { liste: [], rows: [], index: null, a: false };
+  function ingestPratiques(rows, r) {
+    const liste = (rows || []).map((r) => ({
       row: r.id, titre: r.Titre || '', theme: r.Theme || 'Divers', nature: r.Nature || '',
       texte: r.Texte || '', arts: parseArts(r.Articles).keys, artsBruts: r.Articles || '',
       ref: r.Reference || '', source: r.Source || '', statut: BP_STATUTS.has(r.Statut) ? r.Statut : 'À relire',
@@ -1113,20 +1129,21 @@
       images: gList(r.Images).concat(jsonList(r.Images_data)),
       auteur: r.Auteur || '', email: normEmail(r.Auteur_email), agentId: r.Agent ? refId(r.Agent) : null,
       date: typeof r.Cree_le === 'number' ? new Date(r.Cree_le * 1000).toISOString() : (r.Cree_le || ''),
-    })).filter((p) => p.titre || p.texte);
+    })).filter((p) => p.titre || p.texte).map((p) => Object.assign(p, { r }));
+    const rows2 = liste.filter((p) => p.statut !== 'Archivé');
+    st.rub[r] = { liste, rows: rows2, a: rows !== null,
+      index: new S.Index(rows2.map((p) => ({
+        key: r + p.row,
+        fields: { num: '', qa: p.titre, path: p.theme + ' ' + p.nature + ' ' + p.ref, body: bpTexte(p), extra: p.artsBruts + ' ' + p.source },
+      }))) };
+    // un seul index par article, toutes rubriques confondues : c'est l'article qui rassemble
     st.bpBy = new Map();
-    for (const p of st.bp) for (const k of p.arts) {
+    for (const k2 of RK) for (const q of (st.rub[k2] || { liste: [] }).liste) for (const k of q.arts) {
       if (!st.bpBy.has(k)) st.bpBy.set(k, []);
-      st.bpBy.get(k).push(p);
+      st.bpBy.get(k).push(q);
     }
- 
-    st.bpRows = st.bp.filter((p) => p.statut !== 'Archivé');
-    st.bpIndex = new S.Index(st.bpRows.map((p) => ({
-      key: 'bp' + p.row,
-      fields: { num: '', qa: p.titre, path: p.theme + ' ' + p.nature + ' ' + p.ref, body: bpTexte(p), extra: p.artsBruts + ' ' + p.source },
-    })));
   }
-  function pratiquesOf(n) { return (st.bpBy && n && n.type === 'Article' && st.bpBy.get(illusKey(n.dom, n.num))) || []; }
+  const pratiquesOf = (n) => (st.bpBy && n && n.type === 'Article' && st.bpBy.get(illusKey(n.dom, n.num))) || [];
   /* Les blocs sont collés par textContent : on les sépare avant, sinon « ## La question » se soude
      à la phrase qui suit et l'aperçu commence par un titre. */
   const bpTexte = (p) => cmtPlain(mdHTML(p.texte).replace(/<\/(p|li|h\d|tr|blockquote|div)>/g, ' $& '));
@@ -1138,15 +1155,16 @@
 
   function bpChip(p) {
     const n = p.arts.length;
-    return `<li class="bpc st-${p.statut === 'Validé' ? 'ok' : p.statut === 'Archivé' ? 'ar' : 'rl'}"><button data-bp="${p.row}">
+    return `<li class="bpc r-${p.r} st-${p.statut === 'Validé' ? 'ok' : p.statut === 'Archivé' ? 'ar' : 'rl'}"><button data-bp="${p.r}:${p.row}">
       <span class="bpt">${esc(p.titre || 'Sans titre')}</span>
       <span class="bpm">${esc(p.nature || 'Fiche')}${p.ref ? ' · ' + esc(p.ref) : ''}${n ? ` · ${n} article${n > 1 ? 's' : ''}` : ''}</span>
       <span class="bps">${esc(bpResume(p).slice(0, 170))}</span></button></li>`;
   }
 
-  function renderBP(theme, filtre) {
+  function renderBP(r, theme, filtre) {
     setSide(false);
-    const all = st.bp || [];
+    const R = RUBS[r] || RUBS.bp;
+    const all = rub(r).liste;
     const st2 = filtre || 'tout';
     const vus = all.filter((p) => (st2 === 'tout' ? p.statut !== 'Archivé' : st2 === 'archive' ? p.statut === 'Archivé' : p.statut === 'À relire'));
     const par = new Map();
@@ -1155,52 +1173,53 @@
     const arelire = all.filter((p) => p.statut === 'À relire').length;
     const sel = theme && par.has(theme) ? theme : null;
     const liste = sel ? par.get(sel) : vus;
-    $('#read').innerHTML = `<div class="bp">
+    $('#read').innerHTML = `<div class="bp dom-${R.dom}">
       <header class="bph">
-        <h1>Les bonnes pratiques du GPREV</h1>
-        <p class="lead">La doctrine du groupement prévention : positions de la CCDSA, notes de service, retours de
-          terrain. Chaque fiche est accrochée aux articles qu'elle éclaire — elle réapparaît quand vous lisez l'article.</p>
+        <h1>${esc(R.titre)}</h1>
+        <p class="lead">${esc(R.lead)}</p>
         <div class="bpf">
-          <button class="chip${st2 === 'tout' ? ' on' : ''}" data-bpf="tout">En vigueur <b>${all.filter((p) => p.statut !== 'Archivé').length}</b></button>
-          <button class="chip${st2 === 'relire' ? ' on' : ''}" data-bpf="relire">À relire <b>${arelire}</b></button>
-          <button class="chip${st2 === 'archive' ? ' on' : ''}" data-bpf="archive">Archivées <b>${all.filter((p) => p.statut === 'Archivé').length}</b></button>
-          <button class="chip add" data-bpnew="1">+ Nouvelle fiche</button>
+          <button class="chip${st2 === 'tout' ? ' on' : ''}" data-bpf="${r}:tout">En vigueur <b>${all.filter((p) => p.statut !== 'Archivé').length}</b></button>
+          <button class="chip${st2 === 'relire' ? ' on' : ''}" data-bpf="${r}:relire">À relire <b>${arelire}</b></button>
+          <button class="chip${st2 === 'archive' ? ' on' : ''}" data-bpf="${r}:archive">Archivé <b>${all.filter((p) => p.statut === 'Archivé').length}</b></button>
+          ${R.saisie ? '<button class="chip add" data-bpnew="1">+ Nouvelle fiche</button>' : ''}
         </div>
       </header>
       ${all.length ? `<nav class="bpnav" aria-label="Thèmes">
-        <button class="tb${sel ? '' : ' on'}" data-bpt="">Tous les thèmes <b>${vus.length}</b></button>
-        ${themes.map((t) => `<button class="tb${t === sel ? ' on' : ''}" data-bpt="${esc(t)}">${esc(t)} <b>${par.get(t).length}</b></button>`).join('')}
+        <button class="tb${sel ? '' : ' on'}" data-bpt="${r}:">Tous les thèmes <b>${vus.length}</b></button>
+        ${themes.map((t) => `<button class="tb${t === sel ? ' on' : ''}" data-bpt="${r}:${esc(t)}">${esc(t)} <b>${par.get(t).length}</b></button>`).join('')}
       </nav>
       <ul class="bplist">${liste.map(bpChip).join('')}</ul>`
-      : `<p class="hint">Aucune fiche pour l'instant. « + Nouvelle fiche » pour écrire la première, ou importez le fichier préparé pour Grist.</p>`}
+      : `<p class="hint">Rien pour l’instant. Versez le fichier depuis les réglages${R.saisie ? ', ou écrivez la première fiche avec « + Nouvelle fiche »' : ''}.</p>`}
       </div>`;
     $('#read').scrollTop = 0;
   }
 
-  function renderBPFiche(row) {
+  function renderBPFiche(r, row) {
     setSide(false);
-    const p = (st.bp || []).find((x) => x.row === +row);
-    if (!p) { go({ v: 'bp' }); return; }
+    const R = RUBS[r] || RUBS.bp;
+    const p = rub(r).liste.find((x) => x.row === +row);
+    if (!p) { go({ v: 'bp', r }); return; }
     const arts = p.arts.map((k) => { const g = st.refGlobal.get(S.normNum(k.split(':')[1])); return g && g[0]; }).filter(Boolean);
-    const voisines = (st.bp || []).filter((x) => x.row !== p.row && x.arts.some((k) => p.arts.includes(k))).slice(0, 6);
-    $('#read').innerHTML = `<div class="bp one">
-      <nav class="bpback"><button data-bpt="${esc(p.theme)}">← ${esc(p.theme)}</button></nav>
+    const voisines = rub(r).liste.filter((x) => x.row !== p.row && x.arts.some((k) => p.arts.includes(k))).slice(0, 6);
+    $('#read').innerHTML = `<div class="bp one dom-${R.dom}">
+      <nav class="bpback"><button data-bpt="${r}:${esc(p.theme)}">← ${esc(p.theme)}</button></nav>
       <article class="bpfiche st-${p.statut === 'Validé' ? 'ok' : p.statut === 'Archivé' ? 'ar' : 'rl'}">
         <h1>${esc(p.titre || 'Sans titre')}</h1>
         <p class="bpmeta">${esc(p.nature || 'Fiche')}${p.ref ? ' · ' + esc(p.ref) : ''}${p.source ? ' · ' + esc(p.source) : ''}
           <span class="bpst">${esc(p.statut)}</span></p>
-        ${p.statut === 'À relire' ? `<div class="bpwarn"><b>À relire.</b> Cette fiche a été reconstituée à partir des documents du groupement :
-          son fond n'a pas encore été validé. Vérifiez-la avant de l'opposer.${p.alertes.length ? '' : ''}</div>` : ''}
+        ${p.statut === 'À relire' ? `<div class="bpwarn"><b>À relire.</b> ${r === 'ccs'
+          ? 'Avis repris automatiquement du relevé : son fond n’a pas été vérifié.'
+          : 'Fiche reconstituée à partir des documents du groupement : son fond n’a pas été validé.'} Vérifiez-la avant de l’opposer.</div>` : ''}
         ${p.statut === 'Archivé' ? '<div class="bpwarn ar"><b>Archivée.</b> Conservée pour mémoire : ne plus l’appliquer.</div>' : ''}
         ${p.alertes.length ? `<ul class="bpal">${p.alertes.map((a) => `<li>${esc(a)}</li>`).join('')}</ul>` : ''}
         <div id="bpcorps"></div>
         ${p.images.length ? `<div class="thumbs big">${p.images.map((u) => `<img src="${esc(u)}" loading="lazy" data-zoom alt="">`).join('')}</div>` : ''}
         ${arts.length ? `<section class="bparts"><h2>Articles éclairés par cette fiche</h2>
           <ul class="list">${arts.map((n) => `<li class="dom-${n.dom}"><button data-open="${n.id}"><span class="mini">${esc(dispNum(n).replace('Art. ', ''))}</span><span>${esc(n.titre || n.chemin.split(' › ').slice(-1)[0] || '')}</span></button></li>`).join('')}</ul></section>` : ''}
-        ${voisines.length ? `<section class="bparts"><h2>Autres fiches sur les mêmes articles</h2><ul class="bplist mini">${voisines.map(bpChip).join('')}</ul></section>` : ''}
+        ${voisines.length ? `<section class="bparts"><h2>Autres ${esc(R.unites)} sur les mêmes articles</h2><ul class="bplist mini">${voisines.map(bpChip).join('')}</ul></section>` : ''}
         <footer class="bpfoot">
-          <button class="linkbtn" data-bpedit="${p.row}">Corriger cette fiche</button>
-          ${p.statut !== 'Validé' ? `<button class="linkbtn" data-bpok="${p.row}">Marquer « Validé »</button>` : ''}
+          ${R.saisie ? `<button class="linkbtn" data-bpedit="${p.row}">Corriger cette fiche</button>` : ''}
+          ${p.statut !== 'Validé' ? `<button class="linkbtn" data-bpok="${r}:${p.row}">Marquer « Validé »</button>` : ''}
           <span class="hint">${p.auteur ? 'Saisie par ' + esc(p.auteur) + (p.date ? ' le ' + fmtDate(p.date.slice(0, 10)) : '') : ''}</span>
         </footer>
       </article></div>`;
@@ -1223,7 +1242,7 @@
 
   function bpEdit(p) {
     setSide(false);
-    if (st.hasBP === false) { toast('La table des bonnes pratiques n’existe pas encore : lancez « Installer / mettre à jour » dans les réglages.'); return; }
+    if (!rub('bp').a) { toast('La table des bonnes pratiques n’existe pas encore : lancez « Installer / mettre à jour » dans les réglages.'); return; }
     const v = p || { titre: '', theme: 'Divers', nature: 'Retour terrain', texte: '', artsBruts: '', ref: '', source: '', statut: 'À relire', alertes: [] };
     $('#read').innerHTML = `<div class="bp one"><nav class="bpback"><button data-bp-board="1">← Les bonnes pratiques</button></nav>
       <form class="bpform" id="bpform">
@@ -1273,14 +1292,15 @@
       };
       const b = $('button[type=submit]', f); b.disabled = true; b.textContent = 'Enregistrement…';
       const ok = await act([p ? ['UpdateRecord', 'REG_Pratiques', p.row, rec] : ['AddRecord', 'REG_Pratiques', null, rec]]);
-      if (ok) { toast(p ? 'Fiche enregistrée' : 'Fiche créée'); await reload(); go({ v: 'bp', theme: rec.Theme }); }
+      if (ok) { toast(p ? 'Fiche enregistrée' : 'Fiche créée'); await reload(); go({ v: 'bp', r: 'bp', theme: rec.Theme }); }
       else { b.disabled = false; b.textContent = p ? 'Enregistrer' : 'Créer la fiche'; }
     });
     $('#read').scrollTop = 0;
   }
-  async function bpValider(row) {
-    if (await act([['UpdateRecord', 'REG_Pratiques', row, { Statut: 'Validé', Alertes: '', Maj_le: new Date().toISOString().slice(0, 10) }]])) {
-      toast('Fiche validée'); await reload(); go({ v: 'bpf', row }, false);
+  async function bpValider(r, row) {
+    const t = (RUBS[r] || RUBS.bp).table;
+    if (await act([['UpdateRecord', t, row, { Statut: 'Validé', Alertes: '', Maj_le: new Date().toISOString().slice(0, 10) }]])) {
+      toast('Marqué validé'); await reload(); go({ v: 'bpf', r, row }, false);
     }
   }
 
@@ -2887,9 +2907,11 @@
   }
   /* Les fiches ne sont pas des articles : elles ont leur propre index, interrogé avec les mêmes
      termes et les mêmes synonymes que la réglementation. */
-  function bpHitsHTML(q, qterms) {
-    if (!st.bpIndex || !st.bpRows.length || !qterms || !qterms.size) return '';
-    const sc = st.bpIndex.score(qterms, null);
+  function bpHitsHTML(q, qterms) { return RK.map((r) => bpHitsRub(r, qterms)).join(''); }
+  function bpHitsRub(r, qterms) {
+    const L = rub(r);
+    if (!L.index || !L.rows.length || !qterms || !qterms.size) return '';
+    const sc = L.index.score(qterms, null);
     let max = 0;
     for (let i = 0; i < sc.length; i++) if (sc[i] > max) max = sc[i];
     // un seul terme sur quinze suffit à faire un score : on écarte ce qui n'approche pas le meilleur
@@ -2898,10 +2920,11 @@
     for (let i = 0; i < sc.length; i++) if (sc[i] >= seuil && sc[i] > 0) hits.push(i);
     if (!hits.length) return '';
     hits.sort((a, b) => sc[b] - sc[a]);
-    const top = hits.slice(0, 5).map((i) => st.bpRows[i]);
-    return `<section class="jhits"><h2>Bonnes pratiques du GPREV <span class="hint">${hits.length} fiche${hits.length > 1 ? 's' : ''}</span></h2>
+    const top = hits.slice(0, 5).map((i) => L.rows[i]);
+    const R = RUBS[r];
+    return `<section class="jhits"><h2>${esc(R.tuile)} <span class="hint">${hits.length} ${esc(hits.length > 1 ? R.unites : R.unite)}</span></h2>
       <ul class="bplist">${top.map(bpChip).join('')}</ul>
-      ${hits.length > 5 ? '<p class="hint"><button class="linkbtn" data-bp-board="1">Voir toutes les fiches</button></p>' : ''}</section>`;
+      ${hits.length > 5 ? `<p class="hint"><button class="linkbtn" data-bp-board="${r}">Tout voir</button></p>` : ''}</section>`;
   }
 
   function renderSearch(q) {
@@ -3191,13 +3214,14 @@
     if (d.appl) { go({ v: 'appl' }); return; }
     if (d.juris) { go({ v: 'juris' }); return; }
     if (d.vigie) { go({ v: 'vigie' }); return; }
-    if (d.bpBoard) { go({ v: 'bp' }); return; }
-    if (d.bp) { go({ v: 'bpf', row: +d.bp }); return; }
-    if (d.bpt != null) { go({ v: 'bp', theme: d.bpt || null, f: (st.view && st.view.f) || 'tout' }); return; }
-    if (d.bpf) { go({ v: 'bp', theme: (st.view && st.view.theme) || null, f: d.bpf }); return; }
+    if (d.bpBoard) { go({ v: 'bp', r: d.bpBoard === '1' ? 'bp' : d.bpBoard }); return; }
+    if (d.bp) { const [r, n] = d.bp.split(':'); go({ v: 'bpf', r, row: +n }); return; }
+    if (d.bpt != null) { const i = d.bpt.indexOf(':'); const r = d.bpt.slice(0, i), t = d.bpt.slice(i + 1);
+      go({ v: 'bp', r, theme: t || null, f: (st.view && st.view.f) || 'tout' }); return; }
+    if (d.bpf) { const [r, f] = d.bpf.split(':'); go({ v: 'bp', r, theme: (st.view && st.view.theme) || null, f }); return; }
     if (d.bpnew) { bpEdit(null); return; }
-    if (d.bpedit) { bpEdit((st.bp || []).find((x) => x.row === +d.bpedit) || null); return; }
-    if (d.bpok) { bpValider(+d.bpok); return; }
+    if (d.bpedit) { bpEdit(rub('bp').liste.find((x) => x.row === +d.bpedit) || null); return; }
+    if (d.bpok) { const [r, n] = d.bpok.split(':'); bpValider(r, +n); return; }
     if (d.vgoid) { go({ v: 'vigie', jur: 'LOC', nv: 'T', focusId: d.vgoid }); return; }
     if (d.vgoQ != null) { go({ v: 'vigie', q: d.vgoQ, focus: +d.vgo }); return; }
     if (d.vq != null) { go({ v: 'vigie', q: d.vq }); return; }
@@ -3413,9 +3437,12 @@
      par aucun serveur, elle va du poste au document Grist. */
   function majBPEtat() {
     const e = $('#bpEtat'); if (!e) return;
-    if (st.hasBP === false) { e.textContent = 'La table n’existe pas encore : lancez « Installer / mettre à jour ».'; return; }
-    const n = (st.bp || []).length, rl = (st.bp || []).filter((p) => p.statut === 'À relire').length;
-    e.textContent = n ? `${n} fiche${n > 1 ? 's' : ''} dans le document${rl ? `, dont ${rl} à relire` : ', toutes relues'}.` : 'Aucune fiche pour l’instant.';
+    if (!rub('bp').a && !rub('ccs').a) { e.textContent = 'Les tables n’existent pas encore : lancez « Installer / mettre à jour ».'; return; }
+    e.textContent = RK.map((r) => {
+      const L = rub(r), rl = L.liste.filter((p) => p.statut === 'À relire').length;
+      const n = L.liste.length;
+      return `${RUBS[r].tuile} : ${n} ${n > 1 ? RUBS[r].unites : RUBS[r].unite}${rl ? `, dont ${rl} à relire` : ''}`;
+    }).join(' · ') + '.';
   }
   const bpf = $('#bpfile');
   if (bpf) bpf.onchange = async () => {
@@ -3425,9 +3452,16 @@
       const fiches = JSON.parse(await f.text());
       if (!Array.isArray(fiches) || !fiches.length || !fiches[0].cle) throw new Error('ce fichier ne contient pas de fiches');
       if (e) e.textContent = 'Versement…';
-      const r = await RegSync.semerPratiques(st.ad, fiches);
+      // chaque fiche dit sa rubrique ; sans mention, c'est de la doctrine du groupement
+      const bilan = { ajout: 0, maj: 0, garde: 0 };
+      for (const k of RK) {
+        const lot = fiches.filter((x) => (x.rubrique || 'bp') === k);
+        if (!lot.length) continue;
+        const b = await RegSync.semerPratiques(st.ad, lot, RUBS[k].table);
+        bilan.ajout += b.ajout; bilan.maj += b.maj; bilan.garde += b.garde;
+      }
       await reload();
-      toast(`${r.ajout} fiche${r.ajout > 1 ? 's' : ''} ajoutée${r.ajout > 1 ? 's' : ''}, ${r.maj} mise${r.maj > 1 ? 's' : ''} à jour, ${r.garde} relue${r.garde > 1 ? 's' : ''} conservée${r.garde > 1 ? 's' : ''}`);
+      toast(`${bilan.ajout} ajouté${bilan.ajout > 1 ? 's' : ''}, ${bilan.maj} mis à jour, ${bilan.garde} déjà relu${bilan.garde > 1 ? 's' : ''} et conservé${bilan.garde > 1 ? 's' : ''}`);
       majBPEtat();
     } catch (err) {
       if (e) e.textContent = 'Échec : ' + (err.message || err);
@@ -3455,8 +3489,8 @@
     updateBadge(); renderChips();
     if (st.view && st.view.v === 'read' && st.active) { renderSide(); refreshArticle(st.active); } else if (st.view && st.view.v === 'veille') renderVeille();
     else if (st.view && st.view.v === 'planches') renderPlanches(st.view.q);
-    else if (st.view && st.view.v === 'bp') renderBP(st.view.theme, st.view.f);
-    else if (st.view && st.view.v === 'bpf') renderBPFiche(st.view.row);
+    else if (st.view && st.view.v === 'bp') renderBP(st.view.r || 'bp', st.view.theme, st.view.f);
+    else if (st.view && st.view.v === 'bpf') renderBPFiche(st.view.r || 'bp', st.view.row);
     else if (st.view && st.view.v === 'home') renderHome();
     majBPEtat();
   }
