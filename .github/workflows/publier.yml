@@ -35,5 +35,10 @@ jobs:
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with: { path: widget }
+      # deploy-pages interroge l'index des artefacts dans les dixièmes de seconde qui
+      # suivent le téléversement, et y lit parfois « 0 artifact(s) » alors que celui-ci
+      # vient d'être finalisé. L'index met un instant à se mettre à jour ; on le lui laisse.
+      - name: Laisser l'index des artefacts se mettre à jour
+        run: sleep 20
       - id: deploy
         uses: actions/deploy-pages@v4
