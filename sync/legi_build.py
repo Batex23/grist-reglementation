@@ -149,6 +149,11 @@ def build(root_dir, cibles, date):
         abroge = info.get("abroge")          # texte abrogé conservé : version figée à cette date
         suffixe = info.get("suffixe", "")
         date_txt = abroge or date
+        # Un texte tiré du fonds JORF n'a qu'une version, celle qui a été publiée : le fonds ne
+        # porte pas l'historique, et quand un article n'a pas d'entrée en vigueur propre — il en
+        # modifie d'autres — la date de début vaut 2999-01-01. Filtrer sur les dates y viderait
+        # donc le texte de son contenu. Seul le fonds consolidé sait dater les versions.
+        publie = info.get("fonds") == "jorf"
         vpath = idx.get("version:" + legitext)
         spath = idx.get("struct:" + legitext)
         if not spath:
@@ -174,11 +179,11 @@ def build(root_dir, cibles, date):
             # articles regroupés par numéro pour repérer les versions à venir
             futurs = {}
             for l in liens:
-                if l.tag == "LIEN_ART" and not abroge and a_venir(l, date_txt):
+                if l.tag == "LIEN_ART" and not abroge and not publie and a_venir(l, date_txt):
                     futurs.setdefault(l.get("num") or l.get("id"), []).append(l)
             for l in liens:
-                futur_sec = l.tag == "LIEN_SECTION_TA" and not abroge and a_venir(l, date_txt)
-                if not valide(l, date_txt) and not futur_sec:
+                futur_sec = l.tag == "LIEN_SECTION_TA" and not abroge and not publie and a_venir(l, date_txt)
+                if not publie and not valide(l, date_txt) and not futur_sec:
                     continue
                 lid = l.get("id")
                 if l.tag == "LIEN_SECTION_TA":

@@ -6,6 +6,7 @@ Usage :
   python -I legi_scan.py bootstrap dest cibles.json               télécharge + repère + extrait
 """
 import json
+import os
 import re
 import sys
 import tarfile
@@ -232,16 +233,123 @@ def scan_jorf(path, deja):
     return out
 
 
-def bootstrap_jorf(dest, cibles_path):
-    """Complète les cibles avec les textes non consolidés, puis extrait leurs dossiers.
+GENRES = {"TEXT": "texte/version", "ARTI": "article", "SCTA": "section_ta"}
 
-    ATTENTION — pas encore branché dans la veille. Le repérage est éprouvé, l'extraction ne
-    l'est pas : dans le fonds JORF, les fichiers sont rangés à plat sous texte/version,
-    texte/struct et article, et non dans un dossier par texte comme dans LEGI. extract(),
-    qui travaille par préfixe de dossier, y ramasse donc l'archive entière. Il faut extraire
-    par identifiant : le fichier version, son struct, puis les articles que le struct désigne.
+
+def chemin_jorf(ident, genre=None):
+    """Chemin d'un objet dans le fonds JORF, déduit de son identifiant.
+
+    Les fichiers y sont rangés à plat, et non dans un dossier par texte comme dans LEGI :
+    les dix premiers chiffres de l'identifiant, pris deux par deux, donnent l'arborescence.
+    JORFARTI000055377030 est donc à article/JORF/ARTI/00/00/55/37/70/JORFARTI000055377030.xml
     """
-    import os
+    tete, num = ident[:8], ident[8:]
+    sorte = tete[4:]
+    dossier = GENRES["TEXT"] if genre == "struct" else GENRES.get(sorte)
+    if dossier is None or len(num) < 10:
+        return None
+    if genre == "struct":
+        dossier = "texte/struct"
+    tranches = "/".join(num[i:i + 2] for i in range(0, 10, 2))
+    return f"global/{dossier}/JORF/{sorte}/{tranches}/{ident}.xml"
+
+
+def extract_jorf(path, idents, dest):
+    """Sort du fonds JORF les textes désignés, avec leurs articles et leurs sections.
+
+    Trois lectures de l'archive, parce que les articles d'un texte ne se connaissent qu'une fois
+    sa structure lue, et que celle-ci précède les articles dans le flux.
+    """
+    voulus = set()
+    for ident in idents:
+        for genre in (None, "struct"):
+            c = chemin_jorf(ident, genre)
+            if c:
+                voulus.add(c)
+    ecrits = _sortir(path, voulus, dest)
+    # les structures extraites désignent les articles et les sections du texte
+    enfants = set()
+    for ident in idents:
+        c = chemin_jorf(ident, "struct")
+        f = os.path.join(dest, c) if c else None
+        if not f or not os.path.exists(f):
+            continue
+        root = etree.parse(f).getroot()
+        for lien in root.findall(".//LIEN_ART") + root.findall(".//LIEN_SECTION_TA"):
+            c2 = chemin_jorf(lien.get("id") or "")
+            if c2:
+                enfants.add(c2)
+    if enfants:
+        ecrits += _sortir(path, enfants, dest)
+    print(f"{ecrits} fichiers sortis du fonds JORF pour {len(idents)} textes", file=sys.stderr)
+    return ecrits
+
+
+def _sortir(path, voulus, dest):
+    """Écrit les fichiers dont le chemin figure dans « voulus », en une lecture du flux."""
+    n = 0
+    restants = set(voulus)
+    with tarfile.open(path, "r|gz") as tar:
+        for m in tar:
+            if not m.isfile():
+                continue
+            r = rel(m.name)
+            if r not in restants:
+                continue
+            cible_f = os.path.join(dest, r)
+            os.makedirs(os.path.dirname(cible_f), exist_ok=True)
+            with open(cible_f, "wb") as f:
+                f.write(tar.extractfile(m).read())
+            restants.discard(r)
+            n += 1
+            if not restants:
+                break
+    if restants:
+        print(f"{len(restants)} fichiers attendus et absents de l'archive", file=sys.stderr)
+    return n
+
+
+def telecharger(url, dest, ua):
+    """Télécharge en reprenant là où un transfert coupé s'est arrêté, et vérifie la taille.
+
+    L'archive fait près de deux gigaoctets et la connexion se coupe : sans ce contrôle, un
+    transfert interrompu passe pour complet et le moissonnage repart sur une archive tronquée.
+    """
+    import urllib.request
+    attendu = 0
+    with urllib.request.urlopen(urllib.request.Request(url, headers=ua, method="HEAD"), timeout=120) as r:
+        attendu = int(r.headers.get("Content-Length") or 0)
+    part = dest + ".part"
+    for essai in range(12):
+        ici = os.path.getsize(part) if os.path.exists(part) else 0
+        if attendu and ici >= attendu:
+            break
+        tetes = dict(ua)
+        if ici:
+            tetes["Range"] = f"bytes={ici}-"
+            print(f"reprise à {ici / 1e9:.2f} Go sur {attendu / 1e9:.2f}", file=sys.stderr)
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=tetes), timeout=1800) as r, \
+                    open(part, "ab" if ici else "wb") as f:
+                while True:
+                    bloc = r.read(1 << 20)
+                    if not bloc:
+                        break
+                    f.write(bloc)
+        except Exception as e:
+            print(f"transfert interrompu ({type(e).__name__}) : {e}", file=sys.stderr)
+        if os.path.getsize(part) == ici:
+            print("aucun octet reçu, on s'arrête là", file=sys.stderr)
+            break
+    ici = os.path.getsize(part) if os.path.exists(part) else 0
+    if attendu and ici < attendu:
+        raise RuntimeError(f"archive incomplète : {ici} octets sur {attendu}")
+    os.replace(part, dest)
+    return dest
+
+
+def bootstrap_jorf(dest, cibles_path):
+    """Complète les cibles avec les textes que le fonds consolidé ne reprend pas."""
     import re as _re
     import tempfile
     import urllib.request
@@ -252,25 +360,18 @@ def bootstrap_jorf(dest, cibles_path):
         print("aucune archive globale JORF publiée", file=sys.stderr)
         return
     nom = noms[-1]
-    tmp = os.path.join(tempfile.gettempdir(), nom)
+    tmp = os.path.join(os.environ.get("JORF_CACHE") or tempfile.gettempdir(), nom)
     if not os.path.exists(tmp):
         print(f"téléchargement de {nom}…", file=sys.stderr)
-        req = urllib.request.Request(JORF + nom, headers=ua)
-        with urllib.request.urlopen(req, timeout=1800) as r, open(tmp + ".part", "wb") as f:
-            while True:
-                bloc = r.read(1 << 20)
-                if not bloc:
-                    break
-                f.write(bloc)
-        os.replace(tmp + ".part", tmp)
+        telecharger(JORF + nom, tmp, ua)
     cibles = json.load(open(cibles_path, encoding="utf-8"))
     neuf = scan_jorf(tmp, set(cibles))
     if not neuf:
         print("rien à ajouter depuis le fonds JORF", file=sys.stderr)
         return
+    extract_jorf(tmp, set(neuf), dest)
     cibles.update(neuf)
     json.dump(cibles, open(cibles_path, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
-    extract(tmp, neuf, dest)
     print(f"{len(neuf)} textes ajoutés depuis le fonds JORF", file=sys.stderr)
 
 
