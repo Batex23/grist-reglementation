@@ -10,7 +10,9 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["widget/**", "sync/**", "documents/**", "data/cibles.json", "data/circulaires.json.gz", "data/vigie.json.gz", ".github/workflows/**"]
+    # le widget seul part par « Publier le widget » : une correction d'affichage n'a pas à
+    # déclencher un moissonnage d'une heure, ni à attendre qu'il finisse pour être en ligne
+    paths: ["sync/**", "documents/**", "data/cibles.json", "data/circulaires.json.gz", "data/vigie.json.gz", ".github/workflows/veille.yml"]
 
 permissions:
   contents: read
