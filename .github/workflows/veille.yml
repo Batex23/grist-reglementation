@@ -26,7 +26,7 @@ concurrency:
 jobs:
   publier:
     runs-on: ubuntu-latest
-    timeout-minutes: 150
+    timeout-minutes: 350
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
@@ -58,7 +58,9 @@ jobs:
 
       - name: Première extraction (cache vide ou liste des textes modifiée)
         run: |
-          sig=$(sha1sum sync/legi_scan.py | cut -c1-12)
+          # l'empreinte porte sur la liste des textes suivis, pas sur le fichier :
+          # corriger le code ne doit pas relancer des heures de relecture d'archive
+          sig=$(python -I sync/legi_scan.py signature)
           if [ ! -d cache/legi ] || [ "$(cat cache/cibles.sig 2>/dev/null)" != "$sig" ]; then
             rm -rf cache/legi cache/dernier_increment.txt
             mkdir -p cache/legi

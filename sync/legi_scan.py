@@ -422,11 +422,26 @@ def fusionner_jorf(dest, cibles_path, archive, cibles_jorf):
     print(f"{len(neuf)} textes du fonds JORF versés depuis le dépôt", file=sys.stderr)
 
 
+def signature():
+    """Empreinte de la liste des textes recherchés.
+
+    C'est elle qui commande le réamorçage, et non l'empreinte du fichier : relire l'archive
+    entière dure des heures, et une correction du code — une fuite de mémoire, un chemin
+    d'extraction — ne change rien à ce qu'on y cherche. Seule une modification de CIBLES_TITRE
+    oblige à repasser sur le fonds.
+    """
+    import hashlib
+    corps = "\n".join(f"{dom}|{rx.pattern}|{sorted(opts.items())}" for dom, rx, opts in CIBLES_TITRE)
+    return hashlib.sha1(corps.encode()).hexdigest()[:12]
+
+
 if __name__ == "__main__":
     if sys.argv[1] == "bootstrap":
         bootstrap(sys.argv[2], sys.argv[3])
     elif sys.argv[1] == "bootstrap-jorf":
         bootstrap_jorf(sys.argv[2], sys.argv[3])
+    elif sys.argv[1] == "signature":
+        print(signature())
     elif sys.argv[1] == "fusionner-jorf":
         fusionner_jorf(sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5])
     elif sys.argv[1] == "extract":
