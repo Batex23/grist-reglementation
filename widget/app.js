@@ -2571,11 +2571,11 @@
     return `<article class="art dom-${it.dom}${it.etat === 'A_VENIR' || it.perime ? ' abroge' : ''}" id="a-${it.id}" data-art="${it.id}">
       <button class="plate" data-focus="${it.id}" aria-label="Commentaires et historique de ${esc(dispNum(it))}">${esc(dispNum(it))}${it.etat === 'A_VENIR' ? '<small>à venir</small>' : ''}</button>
       <div class="artbody">
-        ${cites.length ? `<div class="cited top"><span>Commenté dans</span>${cites.slice(0, 6).map((c) => `<button class="docref dom-DOC" data-open="${c.id}" title="${esc(c.titre)}">${esc(dispNum(c))}<em>${esc(c.titre)}</em></button>`).join('')}${cites.length > 6 ? `<span class="hint">+${cites.length - 6}</span>` : ''}</div>` : ''}
         ${it.perime ? `<p class="pill warn">Abrogé depuis le ${fmtDate(it.fin)} — conservé pour les dossiers déposés avant cette date</p>` : ''}
         ${it.etat === 'A_VENIR' ? `<p class="pill warn">Entre en vigueur le ${fmtDate(it.futDate)}</p>` : `<div class="legal">${safeHTML(it.html, it.texte)}</div>`}
         ${it.nota ? `<div class="nota"><b>Nota :</b> ${esc(it.nota)}</div>` : ''}
         ${figHTML(it)}
+        ${cites.length ? `<div class="cited"><span>Commenté dans</span>${cites.slice(0, 6).map((c) => `<button class="docref dom-DOC" data-open="${c.id}" title="${esc(c.titre)}">${esc(dispNum(c))}<em>${esc(c.titre)}</em></button>`).join('')}${cites.length > 6 ? `<span class="hint">+${cites.length - 6}</span>` : ''}</div>` : ''}
         ${bpHTML(it)}
         ${it.fut ? `<details class="future"${it.etat === 'A_VENIR' ? ' open' : ''}><summary><b>Nouvelle rédaction au ${fmtDate(it.futDate)}</b> — voir les changements</summary><div class="legal diff" data-diff="${it.id}"></div></details>` : ''}
         <div class="meta">

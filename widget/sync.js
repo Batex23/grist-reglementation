@@ -373,17 +373,30 @@
       if (!v) neuf.push({ ...champs, Statut: f.statut || 'À relire', Auteur: f.auteur || 'Groupement prévention' });
       else if ((v.Statut || 'À relire') === 'À relire') chg.push([v.id, champs]);
     }
-    if (neuf.length) {
+    // Grist refuse une requête de plus d'un mégaoctet : on verse par paquets dimensionnés
+    // au poids réel des fiches, certaines portant un schéma encodé dans leur texte.
+    for (const paquet of parPoids(neuf, 700000)) {
       const cols = {};
-      for (const k of Object.keys(neuf[0])) cols[k] = neuf.map((r) => r[k]);
-      await ad.apply([['BulkAddRecord', 'REG_Pratiques', neuf.map(() => null), cols]]);
+      for (const k of Object.keys(paquet[0])) cols[k] = paquet.map((r) => r[k]);
+      await ad.apply([['BulkAddRecord', 'REG_Pratiques', paquet.map(() => null), cols]]);
     }
-    for (const paquet of decouper(chg, 80)) {
+    for (const paquet of parPoids(chg, 700000)) {
       await ad.apply(paquet.map(([id, ch]) => ['UpdateRecord', 'REG_Pratiques', id, ch]));
     }
     return { ajout: neuf.length, maj: chg.length, garde: parCle.size - chg.length };
   }
-  const decouper = (a, n) => { const o = []; for (let i = 0; i < a.length; i += n) o.push(a.slice(i, i + n)); return o; };
+  /* Découpe une liste en paquets dont le poids reste sous la limite, jamais vides. */
+  function parPoids(liste, max) {
+    const paquets = [];
+    let cour = [], poids = 0;
+    for (const r of liste) {
+      const p = JSON.stringify(r).length;
+      if (cour.length && poids + p > max) { paquets.push(cour); cour = []; poids = 0; }
+      cour.push(r); poids += p;
+    }
+    if (cour.length) paquets.push(cour);
+    return paquets;
+  }
 
   async function update(ad, { onProgress, force } = {}) {
     const v = await getJSON('data/version.json');
