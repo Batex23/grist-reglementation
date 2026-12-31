@@ -23,7 +23,7 @@
   const st = {
     inGrist: false, nodes: [], byId: new Map(), byRow: new Map(), pos: new Map(), kids: new Map(),
     refLocal: new Map(), refGlobal: new Map(), refDoc: new Map(), recod: new Map(), comments: [], veille: [], rub: {}, bpBy: new Map(), syn: null, index: null, idxRows: [],
-    domOn: new Set(ORDRE_DOM), mode: 'search', view: null, active: null, pins: [], expanded: new Set(),
+    domOn: new Set(ORDRE_DOM), sf: null, mode: 'search', view: null, active: null, pins: [], expanded: new Set(),
     token: null, sideTab: 'cmt', semOn: false,
   };
   const store = {
@@ -3090,23 +3090,38 @@
     setSide(false);
     $('#read').className = 'pane readpane';
     if (!q.trim()) return renderHome();
+    if (st.sfq !== q) { st.sf = null; st.sfq = q; }
     const direct = directHit(q);
     const ch = codeHit(q);
     const r = rank(q);
     const tx = textesHTML(q);
-    const shown = r.ids.slice(0, 50);
+    /* Restreindre une liste de résultats, c'est le seul endroit où filtrer par réglementation a
+       un sens : on ne retire pas un texte du corpus, on regarde d'abord les réponses ERP. Le
+       choix ne vaut que pour cette recherche et s'oublie à la suivante. */
+    const parDom = new Map();
+    for (const i of r.ids) { const d = st.idxRows[i].dom; parDom.set(d, (parDom.get(d) || 0) + 1); }
+    if (st.sf && !parDom.has(st.sf)) st.sf = null;
+    const facettes = parDom.size > 1
+      ? `<div class="facettes" role="group" aria-label="Restreindre à une réglementation">
+          <button class="chip${st.sf ? '' : ' on'}" data-sfd="">Toutes <b>${r.ids.length}</b></button>
+          ${ORDRE_DOM.filter((d) => parDom.has(d)).map((d) => `<button class="chip dom-${d}${st.sf === d ? ' on' : ''}" data-sfd="${d}"><span class="dot"></span>${esc(DOMAINES[d].court)} <b>${parDom.get(d)}</b></button>`).join('')}
+        </div>`
+      : '';
+    const ids = st.sf ? r.ids.filter((i) => st.idxRows[i].dom === st.sf) : r.ids;
+    const shown = ids.slice(0, 50);
     $('#read').innerHTML = `<div class="results">
       ${ch ? `<div class="jump dom-ERP"><span class="bigplate sm">${esc(ch.code)}</span><div><b>${esc(ch.label)}</b><div class="hint" style="margin:0">${esc(rangeTxt(ch))} · ${ch.arts} articles</div></div><button class="btn" data-open="${ch.node}" style="margin-left:auto">Ouvrir le chapitre</button></div>` : ''}
       ${direct.map((n) => `<div class="jump dom-${n.dom}"><button class="plate" style="position:static;width:auto" data-open="${n.id}">${esc(dispNum(n))}</button><div><b>${esc(DOMAINES[n.dom].label)}</b><div class="hint" style="margin:0">${esc(n.chemin.split(' › ').slice(-1)[0])}</div></div><button class="btn" data-open="${n.id}" style="margin-left:auto">Ouvrir</button></div>`).join('')}
       ${tx}
-      ${r.ids.length || !tx ? `<h1 id="resH1">${r.ids.length ? r.ids.length.toLocaleString('fr-FR') + ' résultat' + (r.ids.length > 1 ? 's' : '') : 'Aucun résultat'} pour « ${esc(q)} »</h1>` : ''}
+      ${r.ids.length || !tx ? `<h1 id="resH1">${ids.length ? ids.length.toLocaleString('fr-FR') + ' résultat' + (ids.length > 1 ? 's' : '') : 'Aucun résultat'} pour « ${esc(q)} »</h1>` : ''}
+      ${facettes}
       <p class="hint">${r.recognized.length ? 'Termes associés inclus : ' + r.recognized.map((x) => esc(x.group.key)).join(', ') + '. ' : ''}Passez en mode « Question » pour une réponse guidée.</p>
       ${shown.slice(0, 6).map((i) => hitHTML(st.idxRows[i], r.terms)).join('')}
       ${bpHitsHTML(q, r.terms)}
       ${jurisHitsHTML(q, r.terms, 3)}
       <section class="jhits vighits" id="vigHits" hidden></section>
       ${shown.slice(6).map((i) => hitHTML(st.idxRows[i], r.terms)).join('')}
-      ${!r.ids.length && !tx ? '<p class="empty">Essayez un terme plus général, un synonyme, ou réactivez toutes les réglementations dans les filtres.</p>' : ''}
+      ${!r.ids.length && !tx ? '<p class="empty">Essayez un terme plus général ou un synonyme.</p>' : ''}
     </div>`;
     $('#read').scrollTop = 0;
     if (!direct.length && !ch && !tx) vigieHits(q);
@@ -3368,6 +3383,7 @@
     if (t.matches('.lightbox')) { t.classList.remove('show'); return; }
     if (d.ref && !d.open) { e.preventDefault(); showPop(t); return; }
     if (d.page) { const lb = $('#lightbox'); $('img', lb).src = d.page; lb.classList.add('show'); return; }
+    if (d.sfd !== undefined) { st.sf = d.sfd || null; renderSearch(st.view.q); return; }
     if (d.board) { go({ v: 'board', dom: d.board }); return; }
     if (d.planches) { go({ v: 'planches' }); return; }
     if (d.appl) { go({ v: 'appl' }); return; }
@@ -3442,7 +3458,7 @@
     if (d.vdiff) { const v = st.veille.find((x) => x.row === +d.vdiff); const box = $('.vx', t.closest('.vitem')); box.innerHTML = box.innerHTML ? '' : `<div class="diff legal">${v.ancien && v.nouveau ? diffHTML(v.ancien, v.nouveau) : v.nouveau ? `<ins>${esc(v.nouveau)}</ins>` : `<del>${esc(v.ancien)}</del>`}</div>`; return; }
     if (d.vimpact) { const v = st.veille.find((x) => x.row === +d.vimpact); const box = $('.vx', t.closest('.vitem')); box.innerHTML = `<textarea aria-label="Analyse d'impact" placeholder="Conséquences pour vos dossiers, établissements concernés…">${esc(v.analyse)}</textarea><div style="display:flex;justify-content:flex-end;margin-top:6px"><button class="btn" data-vsave="${v.row}">Enregistrer l'analyse</button></div>`; $('textarea', box).focus(); return; }
     if (d.vsave) { const ta = $('textarea', t.closest('.vitem')); setVeille(+d.vsave, { Analyse: ta.value, Statut: 'Impact analysé' }); return; }
-    if (d.dom) { st.domOn.has(d.dom) ? st.domOn.delete(d.dom) : st.domOn.add(d.dom); if (!st.domOn.size) ORDRE_DOM.forEach((x) => st.domOn.add(x)); store.set('dom', [...st.domOn]); renderChips(); go(st.view, false); return; }
+    if (d.dom) { st.domOn.has(d.dom) ? st.domOn.delete(d.dom) : st.domOn.add(d.dom); if (!st.domOn.size) ORDRE_DOM.forEach((x) => st.domOn.add(x)); store.set('dom', [...st.domOn]); renderChips(); renderDomPref(); go(st.view, false); return; }
   });
   // volets repliables : sommaire (gauche) et commentaires (droite), mémorisés pour l'agent
   function setVolet(cote, cache) {
@@ -3507,8 +3523,22 @@
   $('#btnTree').onclick = () => $('#tree').classList.toggle('open');
   $('#btnSide').onclick = () => $('#side').classList.toggle('open');
 
+  /* Ces pastilles étaient des filtres qu'on décochait pour retirer une réglementation du
+     corpus. Personne ne fait ça : on n'exclut pas un règlement, on y va. Elles mènent donc
+     maintenant à la réglementation qu'elles nomment. Masquer durablement un domaine qu'on ne
+     traite jamais reste possible, mais c'est une préférence — elle a sa place dans les
+     réglages, pas sous la main de tout le monde. Le code couleur, lui, ne bouge pas. */
   function renderChips() {
-    $('#domChips').innerHTML = ORDRE_DOM.filter((d) => st.nodes.some((n) => n.dom === d)).map((d) => `<button class="chip dom-${d}" data-dom="${d}" aria-pressed="${st.domOn.has(d)}" title="${esc(DOMAINES[d].label)}"><span class="dot"></span>${esc(DOMAINES[d].court)}</button>`).join('');
+    $('#domChips').innerHTML = ORDRE_DOM.filter((d) => st.domOn.has(d) && st.nodes.some((n) => n.dom === d))
+      .map((d) => `<button class="chip dom-${d}" data-board="${d}" title="${esc(DOMAINES[d].label)}"><span class="dot"></span>${esc(DOMAINES[d].court)}</button>`).join('');
+  }
+
+  // Masquer une réglementation qu'on ne traite jamais : une préférence durable, pas un geste
+  // de consultation. Elle vit dans les réglages, et la liste dit ce qu'elle coûte.
+  function renderDomPref() {
+    const box = $('#domPref'); if (!box) return;
+    box.innerHTML = ORDRE_DOM.filter((d) => st.nodes.some((n) => n.dom === d))
+      .map((d) => `<label><span><input type="checkbox" data-dom="${d}"${st.domOn.has(d) ? ' checked' : ''}> ${esc(DOMAINES[d].label)}</span></label>`).join('');
   }
 
   // réglages
@@ -3729,7 +3759,7 @@
     ingest(data);
     await loadUserIllus(data.sch);
     buildPlans();
-    renderChips(); updateBadge();
+    renderChips(); renderDomPref(); updateBadge();
     go({ v: 'home' }, false);
     try { history.replaceState({ v: 'home' }, ''); } catch (e) { /* ignoré */ }
     const cite = new URLSearchParams(location.search).get('c');
