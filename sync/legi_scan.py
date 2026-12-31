@@ -110,6 +110,9 @@ def main(path):
     found = {}
     with tarfile.open(path, "r|gz") as tar:
         for m in tar:
+            # tarfile retient chaque entrée lue : sur les millions de fichiers de l'archive
+            # cela fait plusieurs gigaoctets, et l'amorçage n'en finit plus
+            tar.members = []
             n = m.name
             if "/texte/version/" not in n or not n.endswith(".xml"):
                 continue
