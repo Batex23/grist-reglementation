@@ -144,6 +144,7 @@ def extract(path, cibles, dest):
     dest_abs = os.path.abspath(dest)
     with tarfile.open(path, "r|gz") as tar:
         for m in tar:
+            tar.members = []
             if not m.isfile():
                 continue
             r = rel(m.name)
@@ -189,7 +190,7 @@ def bootstrap(dest, cibles_path):
 JORF = "https://echanges.dila.gouv.fr/OPENDATA/JORF/"
 
 
-def scan_jorf(path, deja):
+def scan_jorf(path, deja_titres):
     """Repère dans l'archive JORF les textes ciblés que le fonds consolidé ne contient pas.
 
     LEGI ne tient que les textes consolidés. Un arrêté qui n'a jamais été modifié n'y figure
@@ -201,14 +202,17 @@ def scan_jorf(path, deja):
     résistance au feu de 2004 et celui de 2026 —, on garde le plus récent, qui est celui en
     vigueur. Les motifs marqués « abroge » restent au fonds consolidé, qui seul sait l'état.
     """
+    # Un même texte porte un identifiant LEGITEXT dans le fonds consolidé et un JORFTEXT ici :
+    # les identifiants ne se comparent pas. C'est le motif qui dit qu'un texte est déjà suivi.
+    couverts = {i for i in (cible_index(t) for t in deja_titres) if i is not None}
     meilleur = {}
     with tarfile.open(path, "r|gz") as tar:
         for m in tar:
+            # tarfile retient chaque entrée lue : sur les huit millions de fichiers de l'archive
+            # cela fait plusieurs gigaoctets, et le moissonnage se fait tuer avant la fin
+            tar.members = []
             n = m.name
             if "/texte/version/" not in n or not n.endswith(".xml"):
-                continue
-            leg = n.rsplit("/", 1)[1][:-4]
-            if leg in deja:
                 continue
             data = tar.extractfile(m).read()
             if not any(k in data for k in INDICES):
@@ -219,8 +223,9 @@ def scan_jorf(path, deja):
                 continue
             titre = (root.findtext(".//TITREFULL") or "").strip()
             i = cible_index(titre)
-            if i is None or CIBLES_TITRE[i][2].get("abroge"):
+            if i is None or i in couverts or CIBLES_TITRE[i][2].get("abroge"):
                 continue
+            leg = n.rsplit("/", 1)[1][:-4]
             date = (root.findtext(".//DATE_TEXTE") or "")
             if i not in meilleur or date > meilleur[i][0]:
                 meilleur[i] = (date, leg, {"domaine": CIBLES_TITRE[i][0],
@@ -267,20 +272,32 @@ def extract_jorf(path, idents, dest):
             if c:
                 voulus.add(c)
     ecrits = _sortir(path, voulus, dest)
-    # les structures extraites désignent les articles et les sections du texte
-    enfants = set()
-    for ident in idents:
-        c = chemin_jorf(ident, "struct")
-        f = os.path.join(dest, c) if c else None
-        if not f or not os.path.exists(f):
-            continue
-        root = etree.parse(f).getroot()
-        for lien in root.findall(".//LIEN_ART") + root.findall(".//LIEN_SECTION_TA"):
-            c2 = chemin_jorf(lien.get("id") or "")
-            if c2:
-                enfants.add(c2)
-    if enfants:
+    # Une structure désigne des articles et des sections, et une section en désigne à son tour :
+    # on redescend tant qu'il reste des renvois non sortis, au lieu de s'arrêter au premier niveau.
+    a_lire = [chemin_jorf(i, "struct") for i in idents]
+    deja = set(voulus)
+    for _ in range(6):
+        enfants = set()
+        for c in a_lire:
+            f = os.path.join(dest, c) if c else None
+            if not f or not os.path.exists(f):
+                continue
+            try:
+                root = etree.parse(f).getroot()
+            except etree.XMLSyntaxError:
+                continue
+            for lien in root.findall(".//LIEN_ART") + root.findall(".//LIEN_SECTION_TA"):
+                c2 = chemin_jorf(lien.get("id") or "")
+                if c2 and c2 not in deja:
+                    enfants.add(c2)
+        if not enfants:
+            break
+        deja |= enfants
         ecrits += _sortir(path, enfants, dest)
+        # seules les sections ramènent d'autres renvois : inutile de relire les articles
+        a_lire = [c for c in enfants if "/section_ta/" in c]
+        if not a_lire:
+            break
     print(f"{ecrits} fichiers sortis du fonds JORF pour {len(idents)} textes", file=sys.stderr)
     return ecrits
 
@@ -291,6 +308,7 @@ def _sortir(path, voulus, dest):
     restants = set(voulus)
     with tarfile.open(path, "r|gz") as tar:
         for m in tar:
+            tar.members = []
             if not m.isfile():
                 continue
             r = rel(m.name)
@@ -365,7 +383,7 @@ def bootstrap_jorf(dest, cibles_path):
         print(f"téléchargement de {nom}…", file=sys.stderr)
         telecharger(JORF + nom, tmp, ua)
     cibles = json.load(open(cibles_path, encoding="utf-8"))
-    neuf = scan_jorf(tmp, set(cibles))
+    neuf = scan_jorf(tmp, [c.get("titre") or "" for c in cibles.values()])
     if not neuf:
         print("rien à ajouter depuis le fonds JORF", file=sys.stderr)
         return
