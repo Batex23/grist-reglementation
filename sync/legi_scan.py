@@ -393,11 +393,39 @@ def bootstrap_jorf(dest, cibles_path):
     print(f"{len(neuf)} textes ajoutés depuis le fonds JORF", file=sys.stderr)
 
 
+def fusionner_jorf(dest, cibles_path, archive, cibles_jorf):
+    """Verse dans le fonds de travail les textes JORF déjà extraits et versionnés avec le dépôt.
+
+    Les textes du fonds JORF sont des textes *publiés* : ils ne changent plus. Les moissonner à
+    chaque amorçage reviendrait à relire deux gigaoctets pour en retirer six cents fichiers de
+    quatre méga-octets, et la veille quotidienne n'y tient pas. On les extrait donc une fois, avec
+    bootstrap-jorf, et on les garde dans le dépôt ; un texte nouvellement publié est signalé par la
+    lecture quotidienne du Journal officiel, et il suffit de relancer le moissonnage ce jour-là.
+    """
+    if not os.path.exists(archive) or not os.path.exists(cibles_jorf):
+        print("aucun fonds JORF versionné", file=sys.stderr)
+        return
+    os.makedirs(dest, exist_ok=True)
+    with tarfile.open(archive, "r:gz") as tar:
+        try:
+            tar.extractall(dest, filter="data")
+        except TypeError:   # le filtre n'existe pas avant Python 3.12
+            tar.extractall(dest)
+    cibles = json.load(open(cibles_path, encoding="utf-8"))
+    neuf = json.load(open(cibles_jorf, encoding="utf-8"))
+    for k, v in neuf.items():
+        cibles.setdefault(k, v)
+    json.dump(cibles, open(cibles_path, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    print(f"{len(neuf)} textes du fonds JORF versés depuis le dépôt", file=sys.stderr)
+
+
 if __name__ == "__main__":
     if sys.argv[1] == "bootstrap":
         bootstrap(sys.argv[2], sys.argv[3])
     elif sys.argv[1] == "bootstrap-jorf":
         bootstrap_jorf(sys.argv[2], sys.argv[3])
+    elif sys.argv[1] == "fusionner-jorf":
+        fusionner_jorf(sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5])
     elif sys.argv[1] == "extract":
         extract(sys.argv[2], json.load(open(sys.argv[3], encoding="utf-8")), sys.argv[4])
     else:

@@ -66,10 +66,9 @@ jobs:
             python -I sync/legi_scan.py bootstrap cache/legi data/cibles.json
             # LEGI ne tient que les textes consolidés. Un arrêté qui n'a jamais été modifié n'y
             # figure pas du tout : il n'existe que dans le fonds JORF, celui des textes publiés.
-            # non bloquant : si le fonds JORF est indisponible, la veille continue sur le
-            # fonds consolidé plutôt que de s'arrêter, et réessaiera le lendemain
-            python -I sync/legi_scan.py bootstrap-jorf cache/legi data/cibles.json \
-              || echo "::warning::fonds JORF non moissonné, les textes non consolidés manqueront"
+            # Ceux-là sont extraits une fois pour toutes et versionnés avec le dépôt : un texte
+            # publié ne change plus, et relire deux gigaoctets chaque matin ne tiendrait pas.
+            python -I sync/legi_scan.py fusionner-jorf cache/legi data/cibles.json data/jorf.tar.gz data/cibles-jorf.json
             cp data/cibles.json cache/cibles.json
             echo "$sig" > cache/cibles.sig
           elif [ -f cache/cibles.json ]; then
