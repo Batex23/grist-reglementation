@@ -1161,12 +1161,30 @@
       <span class="bps">${esc(bpResume(p).slice(0, 170))}</span></button></li>`;
   }
 
+  // Les avis portent tous une ligne de provenance (« Avis de la Commission centrale… ») :
+  // c'est une mention, pas un signalement. Ne comptent comme signalées que les fiches dont
+  // un avertissement appelle une relecture humaine.
+  // Tous les avertissements ne demandent pas une décision. La provenance, la remise à la
+  // numérotation de 2021 et l'origine scannée sont des mentions : elles informent le lecteur
+  // sans rien attendre de lui. Ne sont « signalées » que les fiches où quelque chose reste à
+  // trancher — un renvoi qui n'a pas abouti, un tableau mal découpé, une position à confirmer.
+  const AL_MENTION = /^(Avis de la Commission centrale|Références du code remises|Relevé scanné)/i;
+  const aSignalement = (p) => p.alertes.some((a) => !AL_MENTION.test(a));
+  // Un avis commente un article par nature : s'il n'en cite aucun, il reste introuvable depuis
+  // la réglementation, et c'est un défaut. Une bonne pratique peut au contraire porter sur une
+  // méthode ou une procédure sans article de rattachement : là, ce n'est pas un manque.
+  const aRattacher = (p) => p.r === 'ccs' && !p.arts.length && p.statut !== 'Archivé';
+
   function renderBP(r, theme, filtre) {
     setSide(false);
     const R = RUBS[r] || RUBS.bp;
     const all = rub(r).liste;
     const st2 = filtre || 'tout';
-    const vus = all.filter((p) => (st2 === 'tout' ? p.statut !== 'Archivé' : st2 === 'archive' ? p.statut === 'Archivé' : p.statut === 'À relire'));
+    const vus = all.filter((p) => (st2 === 'tout' ? p.statut !== 'Archivé'
+      : st2 === 'archive' ? p.statut === 'Archivé'
+      : st2 === 'rattacher' ? aRattacher(p)
+      : st2 === 'signale' ? p.statut !== 'Archivé' && aSignalement(p)
+      : p.statut === 'À relire'));
     const par = new Map();
     for (const p of vus) { if (!par.has(p.theme)) par.set(p.theme, []); par.get(p.theme).push(p); }
     const themes = [...par.keys()].sort((a, b) => par.get(b).length - par.get(a).length);
@@ -1180,6 +1198,8 @@
         <div class="bpf">
           <button class="chip${st2 === 'tout' ? ' on' : ''}" data-bpf="${r}:tout">En vigueur <b>${all.filter((p) => p.statut !== 'Archivé').length}</b></button>
           <button class="chip${st2 === 'relire' ? ' on' : ''}" data-bpf="${r}:relire">À relire <b>${arelire}</b></button>
+          ${(() => { const n = all.filter(aRattacher).length; return n ? `<button class="chip warn${st2 === 'rattacher' ? ' on' : ''}" data-bpf="${r}:rattacher" title="Ne remonte sous aucun article : invisible depuis la réglementation">À rattacher <b>${n}</b></button>` : ''; })()}
+          ${(() => { const n = all.filter((p) => p.statut !== 'Archivé' && aSignalement(p)).length; return n ? `<button class="chip warn${st2 === 'signale' ? ' on' : ''}" data-bpf="${r}:signale">Signalées <b>${n}</b></button>` : ''; })()}
           <button class="chip${st2 === 'archive' ? ' on' : ''}" data-bpf="${r}:archive">Archivé <b>${all.filter((p) => p.statut === 'Archivé').length}</b></button>
           ${R.saisie ? '<button class="chip add" data-bpnew="1">+ Nouvelle fiche</button>' : ''}
         </div>
