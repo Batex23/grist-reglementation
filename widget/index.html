@@ -54,6 +54,13 @@ a{color:inherit}
 kbd{font:12px var(--font);border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 5px;color:var(--muted)}
 .chips{display:flex;gap:4px;flex-wrap:wrap}
 .chip{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:3px 10px;font-size:13px;display:inline-flex;align-items:center;gap:6px}
+/* Marque d'alinéa : discrète, dans la marge, et visible seulement au survol du paragraphe —
+   un article en compte parfois vingt, et vingt pastilles rendraient le texte illisible. */
+.legal>*[data-al]{position:relative}
+.alc{position:absolute;left:-1.45em;top:0;user-select:none;-webkit-user-select:none;border:0;background:none;color:var(--muted);opacity:0;font-size:15px;line-height:1.5;padding:0 2px;cursor:pointer;transition:opacity .12s}
+.legal>*[data-al]:hover>.alc,.alc:focus-visible{opacity:.65}
+.alc:hover{opacity:1;color:var(--ink)}
+@media (max-width:760px){.alc{position:static;opacity:.5;margin-right:4px}}
 .chip.warn{border-color:color-mix(in srgb,var(--warn,#CE0019) 45%,var(--line));color:var(--warn,#CE0019)}
 .chip.warn.on{background:color-mix(in srgb,var(--warn,#CE0019) 12%,var(--surface))}
 .chip .dot{width:9px;height:9px;border-radius:2px;background:var(--dom)}

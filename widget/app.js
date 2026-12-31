@@ -1238,6 +1238,7 @@
           <ul class="list">${arts.map((n) => `<li class="dom-${n.dom}"><button data-open="${n.id}"><span class="mini">${esc(dispNum(n).replace('Art. ', ''))}</span><span>${esc(n.titre || n.chemin.split(' › ').slice(-1)[0] || '')}</span></button></li>`).join('')}</ul></section>` : ''}
         ${voisines.length ? `<section class="bparts"><h2>Autres ${esc(R.unites)} sur les mêmes articles</h2><ul class="bplist mini">${voisines.map(bpChip).join('')}</ul></section>` : ''}
         <footer class="bpfoot">
+          <button class="linkbtn" data-citebp="${r}:${p.row}">🔗 Citer</button>
           ${R.saisie ? `<button class="linkbtn" data-bpedit="${p.row}">Corriger cette fiche</button>` : ''}
           ${p.statut !== 'Validé' ? `<button class="linkbtn" data-bpok="${r}:${p.row}">Marquer « Validé »</button>` : ''}
           <span class="hint">${p.auteur ? 'Saisie par ' + esc(p.auteur) + (p.date ? ' le ' + fmtDate(p.date.slice(0, 10)) : '') : ''}</span>
@@ -2555,7 +2556,7 @@
     flow.insertAdjacentHTML('beforeend', h);
     for (let i = readCtx.shown; i < end; i++) {
       const it = readCtx.items[i];
-      if (it.type === 'Article') { const el = document.getElementById('a-' + it.id); if (el) linkify($('.legal', el), it); }
+      if (it.type === 'Article') { const el = document.getElementById('a-' + it.id); if (el) { linkify($('.legal', el), it); marquerAlineas($('.legal', el), it); } }
     }
     readCtx.shown = end;
     if (end < readCtx.items.length) {
@@ -2585,6 +2586,7 @@
           <button data-focus="${it.id}" data-tab="cmt">💬 ${nc ? nc + ' commentaire' + (nc > 1 ? 's' : '') : 'Commenter'}${nc ? `<span class="stack">${[...new Map((st.cmtBy.get(it.row) || []).map((c) => [authorName(c), c])).values()].slice(0, 4).map((c) => avatar(agentOf(c), c.auteur, 20)).join('')}</span>` : ''}</button>
           <button data-pin="${it.id}">📌 Épingler</button>
           <button data-copy="${it.id}">Copier la référence</button>
+          <button data-cite="${esc(citeKey(it))}">🔗 Citer</button>
           ${it.lien ? `<a class="ss" href="${esc(it.lien)}" target="_blank" rel="noopener">${/^https?:/.test(it.lien) ? 'Légifrance' : 'PDF ' + esc(pagesLabel(it))} ↗</a>` : ''}
         </div>
       </div></article>`;
@@ -2601,6 +2603,67 @@
       .slice(0, 24)
       .map((n) => `<button class="docref" data-open="${n.id}" title="${esc(n.titre || n.texte.slice(0, 90))}">${esc(dispNum(n))}</button>`)
       .join('')}${k.length > 24 ? `<span class="hint">+${k.length - 24}</span>` : ''}</div>`;
+  }
+
+  /* ---- Citer ---------------------------------------------------------------------------
+     Une citation doit rester valable quand le fond est reconstruit : la clé porte le domaine et
+     le numéro d'article — « ERP:CO 3 » —, et non l'identifiant Légifrance, qui change à chaque
+     nouvelle version consolidée. Le rang de l'alinéa s'y ajoute quand on cite plus finement.
+
+     Le site public sert le corpus réglementaire hors Grist : un lien vers un article s'ouvre
+     donc pour n'importe qui, sans compte. La doctrine du groupement, elle, ne quitte pas le
+     document Grist ; la citation d'une position renvoie vers l'article qu'elle commente, où
+     elle apparaît sous le texte. Publier la doctrine pour la rendre citable n'est pas une
+     option : elle est nominative et reprend des normes sous droits.
+  */
+  const SITE = (location.origin + location.pathname).replace(/index\.html$/, '');
+  const citeKey = (n, al) => `${n.dom}:${(n.num || '').trim()}${al ? '#' + al : ''}`;
+  const citeHref = (cle) => `${SITE}?c=${encodeURIComponent(cle)}`;
+
+  // « Arrêté du 25 juin 1980 portant approbation des dispositions générales du règlement de
+  // sécurité contre les risques d'incendie et de panique dans les établissements recevant du
+  // public » : exact, et inutilisable dans un fil de discussion. On garde la tête du titre,
+  // qui suffit à identifier le texte.
+  const titreCourt = (t) => String(t || '')
+    .split(/,| portant | relatif| relative| fixant | modifiant | approuvant | instituant /)[0]
+    .trim();
+
+  function citeRef(n, al) {
+    const texte = titreCourt((n.chemin || '').split(' \u203a ')[0]);
+    if (estDoc(n.dom)) return `${texte}, \u00a7${n.num} ${n.titre}${pagesLabel(n) ? ' (' + pagesLabel(n) + ')' : ''}`;
+    return `${dispNum(n)}${al ? `, al. ${al}` : ''} \u2014 ${texte}`;
+  }
+
+  async function citer(ref, href, quoi) {
+    const ok = await putClipboard(`<a href="${esc(href)}">${esc(ref)}</a>`, `${ref}\n${href}`);
+    toast(ok ? `${quoi} copi\u00e9e \u2014 collez-la dans Grist` : `${ref} ${href}`);
+  }
+
+  // Les alinéas sont repérés par leur rang d'affichage, faute de numérotation dans les textes
+  // eux-mêmes. Il bouge si l'article est réécrit — mais alors la citation d'origine ne vaut
+  // plus non plus, puisque c'est l'article qui a changé.
+  // Retrouve l'article désigné par une clé de citation. Passe par l'index des renvois, donc
+  // reconnaît les mêmes écritures que les références citées dans les textes.
+  function nodeDeCle(cle) {
+    const [k, al] = String(cle || '').split('#');
+    const i = k.indexOf(':');
+    if (i < 0) return {};
+    const dom = k.slice(0, i).toUpperCase();
+    const g = st.refGlobal.get(S.normNum(k.slice(i + 1))) || [];
+    return { n: g.find((x) => x.dom === dom) || g[0] || null, al: al ? +al : 0 };
+  }
+
+  function marquerAlineas(box, it) {
+    if (!box) return;
+    let i = 0;
+    for (const el of box.children) {
+      // pas de marque dans un tableau : un bouton enfant direct de TABLE est rejeté hors du
+      // tableau par l'analyseur HTML, et un tableau ne se cite pas à l'alinéa
+      if (!/^(P|LI|BLOCKQUOTE)$/.test(el.tagName) || !el.textContent.trim()) continue;
+      el.dataset.al = String(++i);
+      el.insertAdjacentHTML('afterbegin',
+        `<button class="alc" data-cite="${esc(citeKey(it, i))}" title="Citer cet alin\u00e9a">\u00b6</button>`);
+    }
   }
 
   function bpHTML(it) {
@@ -2645,6 +2708,7 @@
           <button data-focus="${it.id}" data-tab="cmt">💬 ${nc ? nc + ' commentaire' + (nc > 1 ? 's' : '') : 'Commenter'}${nc ? `<span class="stack">${[...new Map((st.cmtBy.get(it.row) || []).map((c) => [authorName(c), c])).values()].slice(0, 4).map((c) => avatar(agentOf(c), c.auteur, 20)).join('')}</span>` : ''}</button>
           <button data-pin="${it.id}">📌 Épingler</button>
           <button data-copy="${it.id}">Copier la référence</button>
+          <button data-cite="${esc(citeKey(it))}">🔗 Citer</button>
           ${it.lien ? `<a href="${esc(it.lien)}" target="_blank" rel="noopener">Légifrance ↗</a>` : ''}
           ${(() => { const l = ssLink(it); return l.label ? `<a class="ss" href="${esc(l.url)}" target="_blank" rel="noopener" title="Ouvrir la page SiteSecurite qui contient cet article">SiteSecurite · ${esc(l.label)} ↗</a>` : `<button data-ss="${it.id}">SiteSecurite ↗</button>`; })()}
         </div>
@@ -3292,6 +3356,26 @@
     if (d.pin) { if (!st.pins.includes(d.pin)) st.pins.unshift(d.pin); hidePop(); st.sideTab = 'pins'; if (!st.active) st.active = st.byId.get(d.pin); setSide(true); renderSide(); $('#side').classList.add('open'); toast('Article épinglé'); return; }
     if (d.unpin) { st.pins = st.pins.filter((x) => x !== d.unpin); renderSide(); return; }
     if (d.untag) { const n = st.active; const tags = n.tags.filter((x) => x !== d.untag); if (await act([['UpdateRecord', 'REG_Articles', n.row, { Mots_cles: ['L', ...tags] }]])) { n.tags = tags; renderSide(); refreshArticle(n); } return; }
+    if (d.cite) {
+      const { n, al } = nodeDeCle(d.cite);
+      if (!n) { toast('Article introuvable'); return; }
+      await citer(citeRef(n, al), citeHref(d.cite), al ? "Citation de l'alin\u00e9a" : 'Citation');
+      return;
+    }
+    if (d.citebp) {
+      const [r, row] = d.citebp.split(':');
+      const pr = rub(r).liste.find((x) => x.row === +row);
+      if (!pr) return;
+      const ref = `${pr.nature || 'Fiche'}${pr.ref ? ' \u2014 ' + pr.ref : ''} \u2014 ${pr.titre}`;
+      // la doctrine reste dans Grist : on renvoie vers l'article commenté, où elle figure
+      const cible = pr.arts.map((k) => (st.refGlobal.get(k) || [])[0]).find(Boolean);
+      if (cible) await citer(ref, citeHref(citeKey(cible)), 'Citation');
+      else {
+        const ok = await putClipboard(esc(ref), ref);
+        toast(ok ? "R\u00e9f\u00e9rence copi\u00e9e \u2014 cet avis ne cite aucun article, donc pas de lien" : ref);
+      }
+      return;
+    }
     if (d.copy) { const n = st.byId.get(d.copy); const ref = estDoc(n.dom) ? `${n.chemin.split(' › ')[0]}, §${n.num} ${n.titre} (${pagesLabel(n)})` : `${dispNum(n)} — ${n.chemin.split(' › ')[0]}`; try { await navigator.clipboard.writeText(ref); toast('Référence copiée'); } catch (err) { toast(ref); } return; }
     if (d.ss) { const n = st.byId.get(d.ss); try { await navigator.clipboard.writeText(dispNum(n)); } catch (err) { /* presse-papiers indisponible */ } window.open(ssPortal(n.dom), '_blank', 'noopener'); toast(`${dispNum(n)} copié : collez-le dans la recherche SiteSecurite`); return; }
     if (d.vf) { st.vf[d.vf] = d.val; renderVeille(); return; }
@@ -3590,6 +3674,22 @@
     renderChips(); updateBadge();
     go({ v: 'home' }, false);
     try { history.replaceState({ v: 'home' }, ''); } catch (e) { /* ignoré */ }
+    const cite = new URLSearchParams(location.search).get('c');
+    if (cite) ouvrirCitation(cite);
+  }
+
+  // Ouverture d'une citation reçue. Grist n'autorise pas un widget à lire l'adresse de la page
+  // qui l'héberge — il est dans une iframe d'un autre domaine —, donc seul le site public
+  // répond aux liens ?c=… ; dans Grist, le lien ouvre ce site dans un nouvel onglet.
+  function ouvrirCitation(cle) {
+    const { n, al } = nodeDeCle(cle);
+    if (!n) { toast(`Article ${String(cle).split(':').pop()} introuvable`); return false; }
+    openNode(n.id);
+    if (al) setTimeout(() => {
+      const el = document.querySelector(`#a-${CSS.escape(n.id)} .legal > [data-al="${al}"]`);
+      if (el) { el.scrollIntoView({ block: 'center' }); el.classList.add('flash'); }
+    }, 120);
+    return true;
   }
 
   async function start() {
