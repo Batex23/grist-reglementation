@@ -3584,6 +3584,23 @@
     for (const b of document.querySelectorAll('[data-lec]')) b.setAttribute('aria-pressed', String(b.dataset.lec === v));
   }
 
+  /* Escamotage de l'en-tête à la lecture, sur téléphone seulement. Le seuil évite qu'un
+     micro-mouvement du doigt ne fasse clignoter la barre. */
+  (function entetteEscamotable() {
+    const head = document.querySelector('header.top'), read = $('#read');
+    if (!head || !read) return;
+    const obs = new ResizeObserver(() => document.documentElement.style.setProperty('--entete', Math.round(head.getBoundingClientRect().height) + 'px'));
+    obs.observe(head);
+    let dernier = 0;
+    read.addEventListener('scroll', () => {
+      if (innerWidth > 760) { document.body.classList.remove('defile'); return; }
+      const y = read.scrollTop;
+      if (Math.abs(y - dernier) < 12) return;
+      document.body.classList.toggle('defile', y > dernier && y > 120);
+      dernier = y;
+    }, { passive: true });
+  })();
+
   // réglages
   const dlg = $('#settings');
   $('#btnSettings').onclick = () => {

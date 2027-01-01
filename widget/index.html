@@ -70,6 +70,25 @@ kbd{font:12px var(--font);border:1px solid var(--line);border-bottom-width:2px;b
 .facettes .chip b{font-weight:700;color:var(--muted)}
 .facettes .chip.on{background:var(--ink);color:var(--surface);border-color:var(--ink)}
 .facettes .chip.on b{color:var(--surface);opacity:.75}
+/* Sur téléphone, l'en-tête du widget mangeait six lignes — titre, recherche, sept pastilles
+   sur trois rangs, puis les boutons — soit les deux tiers d'un écran déjà réduit par le
+   navigateur et par Grist. Il tient maintenant sur deux rangs, et s'efface à la lecture.
+   Rien ne disparaît : les réglementations sont dans le sommaire (☰) et sur l'accueil. */
+@media (max-width:760px){
+  header.top{gap:6px;padding:6px 10px}
+  header.top #domChips{display:none}
+  .brand span{display:none}
+  .brand{flex:none;padding:4px}
+  .searchbox{flex:1 1 100%;order:9;margin-top:2px}
+  .searchbox input{font-size:16px}           /* en dessous de 16 px, iOS zoome sur le champ */
+  .searchbox .hint-kbd{display:none}
+  .searchbox .mode button{padding:5px 8px;font-size:12px}
+  header.top .navbtn{padding:6px 10px;font-size:13px;flex:none}
+  /* À la descente, l'en-tête s'escamote et rend sa place au texte ; il revient dès qu'on
+     remonte, sans avoir à rejoindre le haut de l'article. */
+  body.defile header.top{margin-top:calc(-1 * var(--entete, 96px));transition:margin-top .18s}
+  header.top{transition:margin-top .18s;position:relative;z-index:20}
+}
 .chip[aria-pressed="true"]{background:var(--ink);color:var(--surface);border-color:var(--ink)}
 .chip.warn{border-color:color-mix(in srgb,var(--warn,#CE0019) 45%,var(--line));color:var(--warn,#CE0019)}
 .chip.warn.on{background:color-mix(in srgb,var(--warn,#CE0019) 12%,var(--surface))}
