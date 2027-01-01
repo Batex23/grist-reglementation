@@ -1,9 +1,9 @@
 """Vérifie les liens de citation du widget, hors Grist (site public).
 
 Trois choses se cassent facilement et ne se voient pas à la lecture du code :
-la clé de citation doit retrouver son article, la marque d'alinéa ne doit pas
-partir avec le texte quand on le copie, et elle ne doit pas se glisser dans un
-tableau — l'analyseur HTML l'en éjecterait.
+la clé de citation doit retrouver son article, la citation d'un passage
+surligné doit nommer le bon alinéa, et la bulle ne doit pas s'ouvrir sur une
+sélection trop courte pour être une citation.
 
     python3 -I tests/test_citation.py [dossier de captures]
 
@@ -54,16 +54,20 @@ async def main():
         vise = pg.locator('.legal > [data-al="2"].flash')
         verifie(art is not None and await vise.count() == 1, "ERP:CO 3#2 vise le 2e alinéa")
 
-        # le ¶ est dans le paragraphe : il ne doit pas suivre une copie du texte
-        selection = await art.locator(".legal").first.evaluate(
+        verifie(await pg.locator(".alc").count() == 0, "aucune pastille ¶ dans le texte")
+
+        # surligner un alinéa ouvre la bulle de citation
+        al2 = art.locator('.legal > [data-al="2"]').first
+        await al2.evaluate(
             """el => { const r = document.createRange(); r.selectNodeContents(el);
-                 const s = getSelection(); s.removeAllRanges(); s.addRange(r); return s.toString(); }"""
+                 const s = getSelection(); s.removeAllRanges(); s.addRange(r); }"""
         )
-        verifie("¶" not in selection, "la marque d'alinéa ne part pas avec le texte copié")
-        verifie(await pg.locator("table > .alc").count() == 0, "aucune marque posée dans un tableau")
+        await al2.dispatch_event("mouseup")
+        await pg.wait_for_timeout(300)
+        verifie(await pg.locator("#citepop").is_visible(), "surligner un passage ouvre la bulle")
 
         # ce que la citation dépose vraiment dans le presse-papiers
-        await art.locator('.legal > [data-al="2"] .alc').first.click()
+        await pg.locator("#citepop").click()
         await pg.wait_for_timeout(400)
         presse = await pg.evaluate("navigator.clipboard.readText()")
         verifie("CO 3, al. 2" in presse, f"la citation nomme l'alinéa (vu : {presse[:60]!r})")

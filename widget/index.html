@@ -61,18 +61,16 @@ a{color:inherit}
 kbd{font:12px var(--font);border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 5px;color:var(--muted)}
 .chips{display:flex;gap:4px;flex-wrap:wrap}
 .chip{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:3px 10px;font-size:13px;display:inline-flex;align-items:center;gap:6px}
-/* Marque d'alinéa : discrète, dans la marge, et visible seulement au survol du paragraphe —
-   un article en compte parfois vingt, et vingt pastilles rendraient le texte illisible. */
-.legal>*[data-al]{position:relative}
-.alc{position:absolute;left:-1.45em;top:0;user-select:none;-webkit-user-select:none;border:0;background:none;color:var(--muted);opacity:0;font-size:15px;line-height:1.5;padding:0 2px;cursor:pointer;transition:opacity .12s}
-.legal>*[data-al]:hover>.alc,.alc:focus-visible{opacity:.65}
-.alc:hover{opacity:1;color:var(--ink)}
-@media (max-width:760px){.alc{position:static;opacity:.5;margin-right:4px}}
+/* Citer ce qu'on vient de surligner : rien à l'écran tant qu'on lit. */
+#citepop{position:fixed;z-index:60;border:1px solid var(--ink);background:var(--ink);color:var(--surface);
+  border-radius:999px;padding:7px 14px;font:600 13px/1 var(--font);cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.22)}
+#citepop:hover{opacity:.9}
 .facettes{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 14px}
 .facettes .chip{cursor:pointer}
 .facettes .chip b{font-weight:700;color:var(--muted)}
 .facettes .chip.on{background:var(--ink);color:var(--surface);border-color:var(--ink)}
 .facettes .chip.on b{color:var(--surface);opacity:.75}
+.chip[aria-pressed="true"]{background:var(--ink);color:var(--surface);border-color:var(--ink)}
 .chip.warn{border-color:color-mix(in srgb,var(--warn,#CE0019) 45%,var(--line));color:var(--warn,#CE0019)}
 .chip.warn.on{background:color-mix(in srgb,var(--warn,#CE0019) 12%,var(--surface))}
 .chip .dot{width:9px;height:9px;border-radius:2px;background:var(--dom)}
@@ -128,7 +126,7 @@ kbd{font:12px var(--font);border:1px solid var(--line);border-bottom-width:2px;b
 .crumbs button:last-of-type{color:var(--ink);font-weight:600;max-width:none}
 .crumbs button:hover{color:var(--ink);background:var(--sunk)}
 .crumbs .sep{opacity:.5}
-.reading{max-width:860px;margin:0 auto;padding:18px 28px}
+.reading{max-width:900px;margin:0 auto;padding:18px 28px}
 .sechead{margin:30px 0 10px;padding-top:6px}
 .sechead h2,.sechead h3{margin:0;font-weight:700;line-height:1.25;text-wrap:balance}
 .sechead h2{font-size:24px}
@@ -142,12 +140,17 @@ kbd{font:12px var(--font);border:1px solid var(--line);border-bottom-width:2px;b
 .plate small{display:block;font:600 10.5px/1.2 var(--font);letter-spacing:0;opacity:.9;margin-top:4px}
 .art.abroge .plate{background:var(--muted)}
 .artbody{min-width:0}
-.legal{font-size:15.5px;line-height:1.65;max-width:72ch}
+/* Le texte réglementaire se lit longtemps et d'affilée. À 15,5 px dans une colonne de 698 px
+   il tombait à près de 90 signes par ligne : trop petit et trop large en même temps, l'œil
+   perd sa ligne en revenant à la marge. 18 px ramène la mesure autour de 72 signes, qui est la
+   plage où la lecture suivie reste confortable. Le pas « ch » se calcule sur le zéro, plus
+   large que la moyenne des lettres dans cette police : 64ch vaut bien 72 signes réels. */
+.legal{font-size:var(--lec,18px);line-height:1.72;max-width:52ch}
 .legal p{margin:0 0 .7em}
 /* Structure de l'article. Le retrait suit le rang du marqueur, la continuation d'un alinéa
    s'aligne sur lui, et le marqueur lui-même se détache en marge pour qu'on puisse parcourir
    le a), b), c) de l'œil sans lire les phrases. */
-.legal .chapo{font-weight:650;font-size:16.5px;letter-spacing:-.005em;margin:0 0 .85em;color:var(--ink)}
+.legal .chapo{font-weight:650;font-size:calc(var(--lec,18px) + 1.2px);letter-spacing:-.005em;margin:0 0 .85em;color:var(--ink)}
 .legal .mk{font-weight:650;color:var(--dom);font-variant-numeric:tabular-nums}
 .legal .al{margin:0 0 .55em}
 .legal .lv1{padding-left:1.7em}
@@ -436,7 +439,15 @@ details.plan summary{cursor:pointer;font-size:12.5px;color:var(--muted);padding:
 
 .stick{position:sticky;top:0;z-index:6;background:color-mix(in srgb,var(--paper) 95%,transparent);backdrop-filter:blur(6px);border-bottom:1px solid var(--line)}
 .stick .crumbs{position:static;border-bottom:0;background:none;backdrop-filter:none;padding-top:4px}
-.rail{display:flex;flex-wrap:wrap;gap:3px;align-items:center;padding:7px 28px 3px}
+/* Une cinquantaine de pastilles qui s'enroulaient sur trois lignes au-dessus de chaque
+   article : 130 px de hauteur de lecture mangés à chaque page, pour une liste que le sommaire
+   de gauche répète déjà. Sur une seule ligne qui défile, rien n'est retiré et la lecture
+   regagne la place. */
+.rail{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:3px;align-items:center;padding:7px 28px 5px;
+  scrollbar-width:thin;overscroll-behavior-x:contain;
+  -webkit-mask-image:linear-gradient(to right,#000 calc(100% - 26px),transparent);
+  mask-image:linear-gradient(to right,#000 calc(100% - 26px),transparent)}
+@media (max-width:760px){.rail{flex-wrap:wrap;-webkit-mask-image:none;mask-image:none}}
 .rail .rhome{border:1px solid var(--line);background:var(--surface);border-radius:4px;padding:2px 7px;font-size:15px;line-height:1.2;flex:none}
 .rail .rg{width:1px;height:18px;background:var(--line);margin:0 5px;flex:none}
 .rail .rp{flex:none;font:700 14px/1 var(--plate);letter-spacing:.02em;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:3px;padding:5px 6px;min-width:30px}
@@ -893,12 +904,22 @@ table.dtab{min-width:860px}
 </div>
 <div class="pop" id="pop" role="dialog" aria-label="Aperçu de l'article cité"></div>
 <div class="lightbox" id="lightbox" role="dialog" aria-label="Image"><img alt=""></div>
+<button id="citepop" hidden>🔗 Citer ce passage</button>
 <div class="toast" id="toast" role="status"></div>
 <dialog id="settings">
   <h2 style="margin-top:0;font-size:18px">Réglages</h2>
   <p class="hint">La recherche sémantique fonctionne entièrement dans votre navigateur, sans clé API. Le premier lancement télécharge le modèle (environ 120 Mo), ensuite il reste en cache.</p>
   <label><span><input type="checkbox" id="optSem"> Activer la recherche sémantique locale</span></label>
   <label><span><input type="checkbox" id="optFigs"> Ouvrir les schémas d'emblée (sinon un bandeau les annonce et vous les dépliez)</span></label>
+  <fieldset style="border:1px solid var(--line);border-radius:var(--r2);padding:10px 12px;margin:12px 0">
+    <legend style="font-weight:600;padding:0 4px">Confort de lecture</legend>
+    <p class="hint">Taille du texte des articles.</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="chip" type="button" data-lec="normal">Normal</button>
+      <button class="chip" type="button" data-lec="grand">Grand</button>
+      <button class="chip" type="button" data-lec="tresgrand">Très grand</button>
+    </div>
+  </fieldset>
   <label><span><input type="checkbox" id="optVal"> Mettre en gras les valeurs du texte (distances, durées, effectifs, degrés de résistance au feu)</span></label>
   <fieldset style="border:1px solid var(--line);border-radius:var(--r2);padding:10px 12px;margin:12px 0 0">
     <legend style="font-weight:600;padding:0 4px">Réglementations affichées</legend>

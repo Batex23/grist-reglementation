@@ -2614,7 +2614,7 @@
     flow.insertAdjacentHTML('beforeend', h);
     for (let i = readCtx.shown; i < end; i++) {
       const it = readCtx.items[i];
-      if (it.type === 'Article') { const el = document.getElementById('a-' + it.id); if (el) { linkify($('.legal', el), it); marquerAlineas($('.legal', el), it); } }
+      if (it.type === 'Article') { const el = document.getElementById('a-' + it.id); if (el) { linkify($('.legal', el), it); marquerAlineas($('.legal', el)); } }
     }
     readCtx.shown = end;
     if (end < readCtx.items.length) {
@@ -2711,16 +2711,12 @@
     return { n: g.find((x) => x.dom === dom) || g[0] || null, al: al ? +al : 0 };
   }
 
-  function marquerAlineas(box, it) {
+  function marquerAlineas(box) {
     if (!box) return;
     let i = 0;
     for (const el of box.children) {
-      // pas de marque dans un tableau : un bouton enfant direct de TABLE est rejeté hors du
-      // tableau par l'analyseur HTML, et un tableau ne se cite pas à l'alinéa
       if (!/^(P|LI|BLOCKQUOTE)$/.test(el.tagName) || !el.textContent.trim()) continue;
       el.dataset.al = String(++i);
-      el.insertAdjacentHTML('afterbegin',
-        `<button class="alc" data-cite="${esc(citeKey(it, i))}" title="Citer cet alin\u00e9a">\u00b6</button>`);
     }
   }
 
@@ -3383,6 +3379,7 @@
     if (t.matches('.lightbox')) { t.classList.remove('show'); return; }
     if (d.ref && !d.open) { e.preventDefault(); showPop(t); return; }
     if (d.page) { const lb = $('#lightbox'); $('img', lb).src = d.page; lb.classList.add('show'); return; }
+    if (d.lec) { store.set('lec', d.lec); appliqueLecture(d.lec); return; }
     if (d.sfd !== undefined) { st.sf = d.sfd || null; renderSearch(st.view.q); return; }
     if (d.board) { go({ v: 'board', dom: d.board }); return; }
     if (d.planches) { go({ v: 'planches' }); return; }
@@ -3539,6 +3536,52 @@
     const box = $('#domPref'); if (!box) return;
     box.innerHTML = ORDRE_DOM.filter((d) => st.nodes.some((n) => n.dom === d))
       .map((d) => `<label><span><input type="checkbox" data-dom="${d}"${st.domOn.has(d) ? ' checked' : ''}> ${esc(DOMAINES[d].label)}</span></label>`).join('');
+  }
+
+  /* Une pastille ¶ devant chaque alinéa encombrait le texte pour un geste rare. La citation se
+     déclenche maintenant sur ce qu'on surligne : invisible tant qu'on lit, et elle cite le
+     passage exact plutôt qu'un rang d'alinéa qu'on aurait dû compter soi-même. */
+  (function citationParSelection() {
+    const pop = $('#citepop'); if (!pop) return;
+    let cible = null;
+
+    const cacher = () => { pop.hidden = true; cible = null; };
+    document.addEventListener('scroll', cacher, true);
+    $('#read').addEventListener('mousedown', (e) => { if (!pop.contains(e.target)) cacher(); });
+
+    document.addEventListener('mouseup', (e) => {
+      if (pop.contains(e.target)) return;
+      const s = getSelection();
+      const txt = s && !s.isCollapsed ? s.toString().trim() : '';
+      if (txt.length < 12) return cacher();
+      let n = s.anchorNode;
+      while (n && n !== document.body && !(n.nodeType === 1 && n.classList && n.classList.contains('legal'))) n = n.parentNode;
+      if (!n || n === document.body) return cacher();
+      const art = n.closest('.art'); const it = art && st.byId.get(art.id.replace(/^a-/, ''));
+      if (!it) return cacher();
+      let al = s.anchorNode; while (al && al !== n && !(al.nodeType === 1 && al.dataset && al.dataset.al)) al = al.parentNode;
+      cible = { it, al: al && al.dataset ? +al.dataset.al : 0, txt };
+      const r = s.getRangeAt(0).getBoundingClientRect();
+      pop.hidden = false;
+      const lar = pop.offsetWidth || 150;
+      pop.style.left = Math.max(8, Math.min(innerWidth - lar - 8, r.left + r.width / 2 - lar / 2)) + 'px';
+      pop.style.top = Math.max(8, r.top - pop.offsetHeight - 8) + 'px';
+    });
+
+    pop.onclick = async () => {
+      if (!cible) return;
+      const { it, al } = cible;
+      await citer(citeRef(it, al), citeHref(citeKey(it, al)), al ? 'Citation de l\u2019alin\u00e9a' : 'Citation');
+      cacher();
+    };
+  })();
+
+  // Le corps du texte se règle : 90 signes par ligne en 15,5 px fatiguent, et tout le monde
+  // n'a pas les mêmes yeux. Trois crans, gardés d'une session à l'autre.
+  const LECTURES = { normal: '18px', grand: '20px', tresgrand: '22.5px' };
+  function appliqueLecture(v) {
+    document.documentElement.style.setProperty('--lec', LECTURES[v] || LECTURES.normal);
+    for (const b of document.querySelectorAll('[data-lec]')) b.setAttribute('aria-pressed', String(b.dataset.lec === v));
   }
 
   // réglages
@@ -3759,7 +3802,7 @@
     ingest(data);
     await loadUserIllus(data.sch);
     buildPlans();
-    renderChips(); renderDomPref(); updateBadge();
+    renderChips(); renderDomPref(); updateBadge(); appliqueLecture(store.get('lec', 'normal'));
     go({ v: 'home' }, false);
     try { history.replaceState({ v: 'home' }, ''); } catch (e) { /* ignoré */ }
     const cite = new URLSearchParams(location.search).get('c');
